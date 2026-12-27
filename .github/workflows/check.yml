@@ -1,0 +1,32 @@
+# Builds the image and starts it with the same limits as on the server.
+name: Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker network create highgroup
+      - run: docker build -t corefactory:test .
+      - name: Start and wait until healthy
+        env:
+          COREFACTORY_IMAGE: corefactory:test
+        run: docker compose -f deploy/docker-compose.yml up -d --pull never --wait --wait-timeout 90
+      - name: Fetch what the browser needs
+        run: |
+          get() { docker run --rm --network highgroup curlimages/curl:latest -fsS -o /dev/null -w '%{http_code} %{content_type}\n' "http://corefactory:8080$1"; }
+          get / | tee /dev/stderr | grep -q 'text/html'
+          get /src/main.js | tee /dev/stderr | grep -q 'javascript'
+          get /vendor/three.module.min.js | tee /dev/stderr | grep -q 'javascript'
+          get /manifest.webmanifest | tee /dev/stderr | grep -q 'manifest+json'
+          get "/$(ls music/*.* | grep -v CREDITS | head -1)" | tee /dev/stderr | grep -q '^200'
+          ! get /deploy/update.sh
+      - run: sh -n deploy/update.sh
+      - run: docker run --rm -v "$PWD/deploy/corefactory.caddy:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
