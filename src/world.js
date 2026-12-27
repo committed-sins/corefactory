@@ -73,6 +73,7 @@ export class World {
     }
     return c;
   }
+  lid(x, z) { return this.addCol(x, x + 4, z, z + 4, HY - 0.05, HY + 0.05); } // one roof tile
   delCol(c) { this.cols.delete(c); for (const s of this.hash.values()) s.delete(c); }
   near(x, z, r = 1) {
     const out = new Set();
@@ -129,6 +130,7 @@ export class World {
         const tile = this.put(new Geo().box(4, 0.1, 4, x + 2, HY, z + 2, 0xffffff), 'hallSheet'); tile.visible = false; this.patches[hole] = { scrap: this.put(scrap, 'hallSheet'), tile };
         continue;
       }
+      this.lid(x, z); // skylights are shut too, only the holes let the robot through
       if (z === -8 || z === 4) {
         for (let q = 0; q < 4; q++) { steel.box(0.06, 0.1, 4, x + q, HY, z + 2, STEEL); (r() < 0.75 ? glass : skylights).box(0.94, 0.02, 4, x + q + 0.5, HY, z + 2, 0xffffff); }
         steel.box(4, 0.1, 0.08, x + 2, HY, z, STEEL); steel.box(4, 0.1, 0.08, x + 2, HY, z + 4, STEEL);
@@ -138,7 +140,7 @@ export class World {
     const cols = [];
     for (const x of [-16, -8, 0, 8, 16]) {
       for (const z of [-6, 6]) if (!(x === 0 && z === -6)) cols.push([x, z]);
-      steel.box(0.25, 0.25, HZ * 2, x, 9.95, 0, RUST); steel.box(0.2, 0.2, HZ * 2, x, 8.7, 0, RUST);
+      steel.box(0.25, 0.25, HZ * 2, x, 9.95, 0, RUST); steel.box(0.2, 0.2, HZ * 2, x, 8.7, 0, RUST); this.addCol(x - 0.12, x + 0.12, -HZ, HZ, 8.6, 10.07);
       for (let z = -HZ; z < HZ; z += 2) steel.box(0.09, 1.75, 0.09, x, 9.3, z + 1, RUST, (z / 2) % 2 ? 0.95 : -0.95);
     }
     for (const [x, z] of cols) {
@@ -185,7 +187,7 @@ export class World {
     const some = (m, n) => { const c = m.geometry.attributes.position.count, one = c / m.geometry.userData.boxes; m.visible = n > 0; m.geometry.setDrawRange(0, Math.round(m.geometry.userData.boxes * n) * one); };
     if (mend[id]) mend[id].value = v;
     if (id === 'roof') {
-      this.patches.forEach((p, k) => { const shut = v * 1.02 >= (k + 1) / this.patches.length, h = ROOF_HOLES[k]; p.tile.visible = shut; p.scrap.visible = !shut; if (shut) weather.holes.value[k].set(999, 999, 999, 999); else weather.holes.value[k].set(...h); });
+      this.patches.forEach((p, k) => { const shut = v * 1.02 >= (k + 1) / this.patches.length, h = ROOF_HOLES[k]; p.tile.visible = shut; p.scrap.visible = !shut; if (shut && !p.col) p.col = this.lid(h[0], h[2]); else if (!shut && p.col) { this.delCol(p.col); p.col = null; } if (shut) weather.holes.value[k].set(999, 999, 999, 999); else weather.holes.value[k].set(...h); });
       some(this.newPanes[1], v); weather.dry.value = v;
     }
     if (id === 'windows') some(this.newPanes[0], v);

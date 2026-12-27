@@ -23,6 +23,7 @@ export function buildAnnexes(w) {
     for (let x = x0; x < x1; x += 2) for (let z = z0; z < z1; z += 2) (z === 22 || z === 26 ? glass : roof).box(1.99, 0.07, 1.99, x + 1, 6.86, z + 1, 0xffffff);
     g.box(W + 0.4, 0.5, 0.12, cx, 6.75, z1 + 0.1, ORANGE).box(W + 0.4, 0.5, 0.12, cx, 6.75, z0 - 0.1, ORANGE);
     for (const x of [-23, -17, -11]) for (const z of [21, 29]) { g.cyl(0.02, 0.02, 0.9, x, 6.2, z, DARK, 5).cyl(0.12, 0.5, 0.3, x, 5.7, z, FRAME, 16); lamp.cyl(0.36, 0.36, 0.05, x, 5.55, z, 0xffffff, 16); }
+    cols.push([cx, cz, W, D, 0.1, 6.82]);
     make('southhall', [[floor, 'newFloor', false], [g, 'newPaint'], [roof, 'newSheet'], [glass, 'glass', false], [lamp, w.lampMat, false]], cols, [x0, x1, z0, z1, 6.8]);
   }
   { // laboratory wing behind the research desk
@@ -58,8 +59,9 @@ export function buildAnnexes(w) {
     make('gate', [[g, 'newPaint'], [light, w.dockMat, false]], cols, [-6, 6, 13.8, 14.2, 5]);
   }
   { // solar panels on the hall roof, between the skylights
-    const g = new Geo(); for (const z of [-13.4, -10.4, -2, 1.2, 10.8, 13.8]) for (let x = -21; x <= 21; x += 3) { if (x < -18 && z < -12) continue; g.box(2.8, 0.06, 1.9, x, 10.95, z, STEEL, 0.36).box(2.66, 0.04, 1.76, x, 10.99, z + 0.012, PANEL, 0.36).box(0.06, 0.9, 0.06, x, 10.7, z - 0.6, DARK); }
-    make('roofsolar', [[g, 'newPaint']], [], [-22, 22, -14, 14, 11]);
+    const g = new Geo(), cols = []; for (const z of [-13.4, -10.4, -2, 1.2, 10.8, 13.8]) cols.push(z < -12 ? [2.2, z, 40.4, 1.8, 1.1, 10.2] : [0, z, 44.8, 1.8, 1.1, 10.2]);
+    for (const z of [-13.4, -10.4, -2, 1.2, 10.8, 13.8]) for (let x = -21; x <= 21; x += 3) { if (x < -18 && z < -12) continue; g.box(2.8, 0.06, 1.9, x, 10.95, z, STEEL, 0.36).box(2.66, 0.04, 1.76, x, 10.99, z + 0.012, PANEL, 0.36).box(0.06, 0.9, 0.06, x, 10.7, z - 0.6, DARK); }
+    make('roofsolar', [[g, 'newPaint']], cols, [-22, 22, -14, 14, 11]);
   }
 }
 
