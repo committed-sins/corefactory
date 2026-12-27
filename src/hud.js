@@ -31,7 +31,7 @@ export class Hud {
     if (this.goalWas !== goal) { this.goalWas = goal; this.goalOpen = g.t + 14; } $('#goal').classList.toggle('open', this.goalOpen > g.t);
     this.set('#goal h2', goal.title); this.set('#goal p', (g.input.touch && goal.touch) || goal.text); this.touchUi(); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
     this.set('#bat b', `${pct} %`); const on = Math.ceil(pct / 10); if (this.cache.cells !== on) { this.cache.cells = on; document.querySelectorAll('.cells i').forEach((e, k) => e.classList.toggle('on', k < on)); }
-    $('#energy').classList.toggle('low', pct <= 15); $('#visor').classList.toggle('low', g.state === 'play' && (!g.flags.charged || pct <= 10));
+    $('#energy').classList.toggle('low', pct <= 15); $('#energy').classList.toggle('charging', !!p.charging && pct < 100); $('#visor').classList.toggle('low', g.state === 'play' && (!g.flags.charged || pct <= 10));
     const pw = f.power; this.set('#grid', f.gridOn ? `Netz ${Math.round(pw.demand)} von ${Math.round(pw.supply)} kW${pw.ratio < 0.99 ? ', überlastet!' : ''}` : ''); $('#grid').classList.toggle('bad', f.gridOn && pw.ratio < 0.99);
     if (f.coreOn) for (const id in ITEMS) {
       const v = f.stock[id] || 0; if (!v && !this.stockEls[id]) continue;

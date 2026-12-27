@@ -1,7 +1,7 @@
 // First-person robot: movement, collisions, battery and the visible arm.
 import * as THREE from 'three';
 import { Geo, clamp, lerp } from './gfx.js';
-import { height, insideHall } from './world.js';
+import { height, insideHall, SPOTS } from './world.js';
 import { DX, DZ, toCell } from './factory.js';
 
 const R = 0.34, TALL = 1.75, EYE = 1.58, STEP = 0.5;
@@ -71,12 +71,18 @@ export class Player {
     }
     this.sway = lerp(this.sway, inp.mx, Math.min(1, dt * 6));
 
-    // battery: the powered hall and masts recharge slowly, the wild drains
-    const pow = g.factory.gridOn && g.factory.covered(this.pos.x, this.pos.z);
-    if (pow && g.flags.charged) this.battery += dt * 2.2; else this.battery -= dt * (0.028 + v * 0.022 * (sprint ? 1.5 : 1)) * (g.flags.charged ? 1.3 : 1);
+    // battery: moving and working drain it, the dock and connected masts recharge it. A full one lasts about ten minutes of walking.
+    const rate = this.charging = g.flags.charged ? this.charger() : 0, was = this.battery;
+    if (rate) this.battery += dt * rate; else if (g.flags.charged) this.battery -= dt * (0.03 + v * 0.03 * (sprint ? 1.6 : 1) + (this.mining ? 0.25 : 0)); else this.battery -= dt * (0.028 + v * 0.022 * (sprint ? 1.5 : 1));
     this.battery = clamp(this.battery, 0, this.max);
+    if (g.flags.charged && was > this.max * 0.2 && this.battery <= this.max * 0.2) { g.hud.toast('Akku bei 20 %. Lade an der Ladestation oder direkt neben einem Strommast.', true); g.audio.play('no'); }
   }
 
+  charger() { // charge per second at the spot where the robot stands
+    const f = this.g.factory, p = this.pos; if (!f.gridOn) return 0;
+    if (Math.hypot(p.x - SPOTS.dock.x, p.z - SPOTS.dock.z) < 2.4) return 12;
+    return f.list.some(e => e.type === 'mast' && e.linked && Math.hypot(p.x - e.x, p.z - e.z) < 2.6) ? 6 : 0;
+  }
   camera(cam) {
     const m = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4) * (this.ground ? 1 : 0);
     cam.position.set(this.pos.x, this.pos.y + EYE + this.stepY + Math.abs(Math.sin(this.bob)) * 0.05 * m, this.pos.z);
