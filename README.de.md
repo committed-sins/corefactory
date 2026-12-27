@@ -28,7 +28,7 @@ Du bist K-17, ein alter Roboter in einer verlassenen Fabrik, die seit 41 Jahren 
 
 ## Spielen
 
-Die erste spielbare Version läuft im Browser. Unter Windows mit installiertem Python reicht ein Doppelklick auf `start.cmd`. Sonst:
+Das Spiel läuft im Browser und lässt sich von Anfang bis Ende durchspielen. Unter Windows mit installiertem Python reicht ein Doppelklick auf `start.cmd`. Sonst:
 
 ```bash
 python tools/serve.py --open
@@ -37,6 +37,8 @@ python tools/serve.py --open
 Läuft mit Maus und Tastatur oder am Handy im Querformat: links laufen, rechts umschauen, der große Knopf macht immer das, was gerade passt. Wie das Spiel innen aufgebaut ist: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Alles im Spiel erzeugt das Programm beim Laden selbst: Modelle, Texturen, Himmel und Geräusche. Nur die Musik sind Aufnahmen: [freie Stücke (CC0)](music/CREDITS.md) von MintoDog, Tsorthan Grove und The Cynic Project. Gebaut mit [Three.js](https://threejs.org), ohne Game-Engine.
+
+Das Spiel speichert von selbst im Browser. Unter „Spielstand sichern“ im Menü lässt sich der Stand als Text kopieren, aufheben und woanders wieder laden.
 
 ## Wünsche und Fehler
 

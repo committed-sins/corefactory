@@ -51,3 +51,18 @@ Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Ste
 Das Ergebnis nennt die Spielzeit je Forschung oder die Stelle, an der es hängt. `game.simulate(60)` spult eine Minute vor.
 
 `(await import('/tools/extras.js')).run()` prüft alles außerhalb der Geschichte: jede Forschung, die neuen Maschinen, Strom, Erweiterungen und das Speichern. `failed` muss leer sein. Es räumt dabei das laufende Werk ab, also nur mit einem Testspielstand benutzen.
+
+## Spielstände übernehmen
+
+Der Spielstand liegt im Browser unter `corefactory-save-v1`. Auf eine andere Adresse kommt er so:
+
+1. Als Text: im Menü „Spielstand sichern“ kopieren und am neuen Ort unter „Text laden“ einfügen.
+2. Aus der Datenbank des Artefakts: die Sammlung `saves` exportieren und mit `python -I tools/import_saves.py <Export> <Zielordner>` auspacken. Den Inhalt von `save` aus der JSON-Datei ebenfalls unter „Text laden“ einfügen.
+
+Spielstände gehören nicht in dieses Repository.
+
+## Noch offen
+
+- Auf einem echten Handy ist das Spiel ungetestet, bisher nur mit simulierten Berührungen.
+- Die Sicherung in der Datenbank gibt es nur als Artefakt. Auf einem eigenen Server bleibt der Kopiertext, bis dort ein Speicher dafür da ist.
+- Mehrspieler gibt es nicht.
