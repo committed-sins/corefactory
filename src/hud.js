@@ -1,6 +1,6 @@
 // DOM interface: visor read-outs, build bar, research, machine and pause panels.
 import { ORE_TECH, PASSIVE, ITEMS, BUILDINGS, TECHS, RECIPES, REPAIRS, EXTENSIONS, JOBS } from './data.js';
-import { ACTIONS } from './controls.js';
+import { ACTIONS, SLOTS } from './controls.js';
 const $ = s => document.querySelector(s);
 const STATUS = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' };
 
@@ -21,9 +21,9 @@ export class Hud {
 
   bar() {
     const g = this.g, f = g.factory, all = g.buildList(), list = g.input.touch ? all : all.slice(0, 13); if (g.build && !list.includes(g.build)) list.push(g.build); // the rest is in the catalogue
-    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n > 12 ? g.input.name('KeyQ') : n < 10 ? (n + 1) % 10 : ['ß', '´', 'ü'][n - 10]}</span>${this.img(t)}</button>`).join('') + (g.input.touch || all.length < 14 || g.build ? '' : '<button data-t="" class="more" title="Alle Gebäude"><span>' + g.input.name('KeyQ') + '</span><b>alle</b></button>'));
+    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${g.input.name(SLOTS[n] || 'KeyQ')}</span>${this.img(t)}</button>`).join('') + (g.input.touch || all.length < 14 || g.build ? '' : '<button data-t="" class="more" title="Alle Gebäude"><span>' + g.input.name('KeyQ') + '</span><b>alle</b></button>'));
     let hint = '';
-    if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>${g.input.name('KeyR')}</kbd> oder Mausrad dreht, <kbd>${g.prefs.swap ? 'Linksklick' : 'Rechtsklick'}</kbd> beendet`}`; } else if (g.removing) hint = '<b>Abbau</b><br>Klick auf ein Gebäude reißt es ab. Du bekommst alles Material zurück.' + (g.input.touch ? '' : ` <kbd>${g.input.name('KeyX')}</kbd> beendet.`);
+    if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>${g.input.name('KeyR')}</kbd> oder ${g.input.binds.code('WheelUp').startsWith('Wheel') ? 'Mausrad' : `<kbd>${g.input.name('WheelDown')}</kbd>`} dreht, <kbd>${g.input.name('Mouse2')}</kbd> beendet`}`; } else if (g.removing) hint = `<b>Abbau</b><br>${g.input.touch ? 'Der große Knopf' : `<kbd>${g.input.name('Mouse0')}</kbd>`} reißt das Gebäude vor dir ab. Du bekommst alles Material zurück.` + (g.input.touch ? '' : ` <kbd>${g.input.name('KeyX')}</kbd> beendet.`);
     this.set('#hint', hint);
   }
   update() {
@@ -64,14 +64,14 @@ export class Hud {
     const range = (k, name, a, b, st) => `<label class="row"><span>${name}</span><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-set="${k}"></label>`;
     const check = (k, name) => `<label class="row"><input type="checkbox" data-set="${k}"${s[k] ? ' checked' : ''}><span>${name}</span></label>`;
     const rows = list => `<div class="keys">${list.map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
-    const m = s.swap ? ['Rechtsklick', 'Linksklick'] : ['Linksklick', 'Rechtsklick'];
+    this.waiting = wait; const all = Object.keys(ACTIONS), build = ['Mouse0', 'Mouse2', 'WheelUp', 'WheelDown', 'KeyR', 'KeyB', 'KeyX', 'KeyQ'], rest = all.filter(a => !build.includes(a) && !SLOTS.includes(a));
+    const binds = list => `<div class="binds">${list.map(a => `<button data-do="bind" data-arg="${a}"${wait === a ? ' class="wait"' : ''}>${wait === a ? 'Taste drücken …' : g.input.name(a)}</button><span>${ACTIONS[a]}</span>`).join('')}</div>`;
     const body = touch
       ? `<button class="btn" data-do="arrange">Knöpfe verschieben</button>${range('size', 'Knopfgröße', 0.8, 1.2, 0.05)}${range('alpha', 'Deckkraft der Knöpfe', 0.3, 1, 0.05)}${range('sens', 'Blicktempo', 0.3, 2.5, 0.1)}${check('lefty', 'Für Linkshänder spiegeln')}${check('inv', 'Hoch und runter beim Umsehen umkehren')}
         <h2>So geht es</h2>${rows([[s.lefty ? 'Rechter Daumen' : 'Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], [s.lefty ? 'Links wischen' : 'Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Halle', 'das Fabrikgebäude restaurieren und erweitern'], ['Ziel oben', 'antippen zeigt die Beschreibung']])}`
-      : `<p>Klick auf eine Taste und drück dann die neue. Auch die mittlere und die seitlichen Maustasten gehen.</p><div class="binds">${Object.entries(ACTIONS).map(([a, n]) => `<button data-do="bind" data-arg="${a}"${wait === a ? ' class="wait"' : ''}>${wait === a ? 'Taste drücken …' : g.input.name(a)}</button><span>${n}</span>`).join('')}</div>
-        <h2>Maus und Laufen</h2>${range('sens', 'Mausempfindlichkeit', 0.3, 2.5, 0.1)}${check('inv', 'Hoch und runter beim Umsehen umkehren')}${check('swap', 'Linke und rechte Maustaste tauschen')}${check('wheel', 'Drehrichtung am Mausrad umkehren')}${check('run', 'Rennen: einmal drücken statt halten')}
-        <h2>Fest belegt</h2>${rows([['1 bis 0, ß, ´, ü', 'Gebäude wählen'], [m[0], 'bauen'], [m[1], 'Bauen beenden'], ['Mausrad', 'Gebäude drehen'], ['Esc', 'Pause']])}`;
-    this.panel('controls', `<div class="card"><h1>Steuerung</h1>${body}<div class="foot"><p>${note || (wait ? 'Esc bricht ab.' : '')}</p><button class="btn" data-do="back">Zurück</button><button class="btn alt" data-do="reset-controls">Zurücksetzen</button></div></div>`);
+      : `<p>Klick auf ein Feld und drück dann die neue Taste oder Maustaste. Für Linksklick oder Mausrad: noch einmal auf das Feld klicken oder darauf drehen.</p><h2>Laufen und Benutzen</h2>${binds(rest)}<h2>Bauen</h2>${binds(build)}<h2>Bauleiste</h2>${binds(SLOTS)}
+        <h2>Maus und Rennen</h2>${range('sens', 'Mausempfindlichkeit', 0.3, 2.5, 0.1)}${check('inv', 'Hoch und runter beim Umsehen umkehren')}${check('run', 'Rennen: einmal drücken statt halten')}<p>Esc öffnet zusätzlich immer die Pause, weil der Browser damit die Maus freigibt.</p>`;
+    this.panel('controls', `<div class="card"><h1>Steuerung</h1>${body}<div class="foot"><p>${note || (wait === 'Escape' ? 'Drück eine freie Taste oder Esc.' : wait ? 'Esc bricht ab.' : '')}</p><button class="btn" data-do="back">Zurück</button><button class="btn alt" data-do="reset-controls">Zurücksetzen</button></div></div>`);
     $('#panel .card').scrollTop = top || 0;
   }
   saves({ code = '', note = '' } = {}) {

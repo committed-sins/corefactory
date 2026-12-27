@@ -30,28 +30,31 @@ export class Input {
       if (!e.repeat) this.press(e.code);
     });
     addEventListener('keyup', e => this.lift(e.code));
-    addEventListener('mousedown', e => { if (this.capture && [1, 3, 4].includes(e.button)) { e.preventDefault(); e.stopPropagation(); this.capture(`Mouse${e.button}`); } }, true);
+    addEventListener('mousedown', e => { if (this.capture && e.button) { e.preventDefault(); e.stopPropagation(); this.capture(`Mouse${e.button}`); } }, true);
     addEventListener('blur', () => this.release());
     canvas.addEventListener('mousedown', e => {
       if (this.touch) return; game.audio.start();
       if (game.state === 'play' && !this.locked && !this.noLock) { this.lock(); return; }
-      const b = this.button(e); if (b === 0) { this.fire = true; game.primary(true); } else if (b === 2) game.secondary(); else if (this.binds.bound(`Mouse${b}`)) { e.preventDefault(); this.press(`Mouse${b}`); }
+      if (e.button) e.preventDefault(); this.press(`Mouse${e.button}`);
     });
-    addEventListener('mouseup', e => { if (this.touch) return; const b = this.button(e); if (b === 0 && this.fire) { this.fire = false; game.primary(false); } else if (this.binds.bound(`Mouse${b}`)) { e.preventDefault(); this.lift(`Mouse${b}`); } });
+    addEventListener('mouseup', e => { if (this.touch) return; if (e.button > 2 && game.state === 'play') e.preventDefault(); this.lift(`Mouse${e.button}`); });
     addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
     addEventListener('mousemove', e => { if (!this.touch && (this.locked || (this.noLock && game.state === 'play'))) this.look(e.movementX, e.movementY, 0.0021); });
-    addEventListener('wheel', e => { if (game.state === 'play') game.rotate((e.deltaY > 0) !== !!this.opt.wheel ? 1 : -1); }, { passive: true });
+    addEventListener('wheel', e => {
+      if (!e.deltaY) return; const w = e.deltaY > 0 ? 'WheelDown' : 'WheelUp';
+      if (this.capture) { if (e.target.closest?.('.wait')) this.capture(w); } else if (game.state === 'play') { this.press(w); this.lift(w); }
+    }, { passive: true });
     document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === canvas; if (this.locked) this.everLocked = true; if (was && !this.locked && game.state === 'play') game.pause(); });
     // Browsers refuse a new lock right after Esc, so only give up when it has never worked.
     document.addEventListener('pointerlockerror', () => { this.fails = (this.fails || 0) + 1; if (!this.everLocked && this.fails > 1) this.noLock = true; });
     this.bindTouch();
   }
-  button(e) { return this.opt.swap && (e.button === 0 || e.button === 2) ? 2 - e.button : e.button; }
   press(code) {
     const a = this.g.cine ? code : this.binds.action(code); if (!a) return; // cutscenes always skip with the real space bar
-    this.keys.add(a); if (a === 'Space') this.jumpPressed = true; if (a === 'KeyE') this.use = true; if (a === 'ShiftLeft') this.running = !this.running; this.g.key(a);
+    this.keys.add(a); if (a === 'Space') this.jumpPressed = true; if (a === 'KeyE') this.use = true; if (a === 'ShiftLeft') this.running = !this.running;
+    if (a === 'Mouse0') { if (this.g.state === 'play') { this.fire = true; this.g.primary(true); } } else if (a === 'Mouse2') { if (this.g.state === 'play') this.g.secondary(); } else this.g.key(a);
   }
-  lift(code) { const a = this.binds.action(code); this.keys.delete(code); this.keys.delete(a); if (a === 'KeyE') this.use = false; }
+  lift(code) { const a = this.binds.action(code); this.keys.delete(code); this.keys.delete(a); if (a === 'KeyE') this.use = false; if (a === 'Mouse0' && this.fire) { this.fire = false; this.g.primary(false); } }
   name(action) { return this.binds.name(action, this.touch); }
   setTouch(on) { this.touch = on; document.body.classList.toggle('touch', on); }
   look(dx, dy, k) { const p = this.g.player; if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return; p.yaw -= dx * k * this.sens; p.pitch = Math.max(-1.5, Math.min(1.5, p.pitch - dy * k * this.sens * (this.opt.inv ? -1 : 1))); }
