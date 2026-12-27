@@ -1,6 +1,6 @@
 // Game: ties simulation, world, player, story and interface together.
 import * as THREE from 'three';
-import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH } from './data.js';
+import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE } from './data.js';
 import { makeMaterials, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
 import { World, SPOTS, ROOF_HOLES, insideHall } from './world.js';
@@ -195,6 +195,8 @@ class Game {
     f.pay(BUILDINGS[this.build].cost, cells.filter(c => !f.at(c.i, c.j)).length);
     for (const c of cells) { f.place(this.build, c.i, c.j, c.dir); if (cells.length < 6) for (let k = 0; k < 5; k++) this.particles.emit(2, toWorld(c.i) + Math.random() * 1.6 - 0.8, 0.2, toWorld(c.j) + Math.random() * 1.6 - 0.8, this.bright); }
     this.audio.play('build'); this.player.act = 1; this.hud.bar();
+    const feeds = (b, e) => b?.type === 'belt' && e && INTAKE.has(e.type) && b.i + DX[b.dir] === e.i && b.j + DZ[b.dir] === e.j && b.dir === (e.dir + 2) % 4; // belt runs into an output chute
+    for (const c of cells) { const e = f.at(c.i, c.j); if (e && (feeds(e, f.at(c.i + DX[c.dir], c.j + DZ[c.dir])) || feeds(f.at(c.i + DX[c.dir], c.j + DZ[c.dir]), e))) this.hud.toast('Hier ist der Auslass. Führ das Band zu einer blauen Öffnung.', true); }
     if (this.build === 'mast' && !f.at(cells[0].i, cells[0].j).linked) this.hud.toast('Dieser Mast ist zu weit weg vom Stromnetz (höchstens 20 m)', true);
   }
 

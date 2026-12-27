@@ -42,7 +42,7 @@ export const RECIPES = {
 export const BUILDINGS = {
   belt: { name: 'Förderband', cost: { iron_ingot: 1 }, h: 0.38, desc: 'Transportiert alles in Pfeilrichtung. Gedrückt halten und ziehen baut eine ganze Strecke.' },
   drill: { name: 'Bohrer', cost: { iron_ingot: 10 }, power: 5, h: 2.5, desc: 'Muss auf einer Erzader stehen. Fördert 30 Erz pro Minute.' },
-  furnace: { name: 'Schmelzofen', cost: { iron_ingot: 10 }, power: 6, h: 2.1, desc: 'Schmilzt Erz zu Barren. Erkennt selbst, was ankommt.' },
+  furnace: { name: 'Schmelzofen', cost: { iron_ingot: 10 }, power: 6, h: 2.1, desc: 'Schmilzt Erz zu Barren. Erz kommt durch eine der drei blauen Öffnungen hinein, Barren kommen am orangen Auslass heraus.' },
   press: { name: 'Presse', cost: { iron_ingot: 15 }, power: 8, h: 2.4, tech: 'press', desc: 'Eisenbarren werden zu Platten, Kupferbarren zu Draht.' },
   splitter: { name: 'Verteiler', cost: { plate: 4 }, h: 0.6, tech: 'splitter', desc: 'Teilt ein Band gleichmäßig auf bis zu drei Richtungen auf.' },
   cross: { name: 'Kreuzung', cost: { plate: 4 }, h: 0.6, tech: 'splitter', desc: 'Zwei Bänder kreuzen sich, ohne dass sich etwas vermischt.' },
@@ -53,6 +53,7 @@ export const BUILDINGS = {
   blast: { name: 'Hochofen', cost: { plate: 20, gear: 10, circuit: 5 }, power: 18, h: 4.2, tech: 'steel', desc: 'Macht aus Eisenbarren und Kohle Stahl.' },
   solar: { name: 'Solarfeld', cost: { steel: 4, circuit: 4 }, power: -12, h: 1.3, tech: 'solar', desc: 'Liefert tagsüber bis zu 12 kW, ganz ohne Brennstoff.' },
 };
+export const INTAKE = new Set(['furnace', 'press', 'assembler', 'blast']); // take items on every side except the output chute
 export const BUILD_ORDER = ['belt', 'drill', 'furnace', 'press', 'splitter', 'cross', 'mast', 'assembler', 'dispenser', 'generator', 'blast', 'solar'];
 
 // x/y: position in the research tree (columns/rows).

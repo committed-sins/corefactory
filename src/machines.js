@@ -1,11 +1,11 @@
 // Draws the factory with instancing: one InstancedMesh per machine part, belt shape and item type.
 import * as THREE from 'three';
 import { Geo } from './gfx.js';
-import { BUILDINGS, ITEMS } from './data.js';
+import { BUILDINGS, ITEMS, INTAKE } from './data.js';
 import { DX, DZ } from './factory.js';
 import { ORE_LOOK } from './world.js';
 
-const DARK = 0x2b3133, STEEL = 0x8c938f, YEL = 0xe0651f, TEAL = 0x3f7f78, RED = 0x7a2a20, CREAM = 0xcfc4a8, COPPER = 0xb4632c;
+const DARK = 0x2b3133, STEEL = 0x8c938f, YEL = 0xe0651f, TEAL = 0x3f7f78, INLET = 0x2f8fd0, RED = 0x7a2a20, CREAM = 0xcfc4a8, COPPER = 0xb4632c;
 
 // Models face +z (output side). `parts` are animated separately: anim(e, time, object).
 const smoothT = v => v * v * (3 - 2 * v);
@@ -14,6 +14,13 @@ const ORE_TINT = Object.fromEntries(Object.entries(ORE_LOOK).map(([k, c]) => [k,
 function models() {
   const base = g => { // common foot with a yellow output chute
     g.box(1.84, 0.16, 1.84, 0, 0.08, 0, DARK).box(0.8, 0.12, 0.3, 0, 0.3, 0.84, YEL).box(0.08, 0.3, 0.34, -0.4, 0.38, 0.82, YEL).box(0.08, 0.3, 0.34, 0.4, 0.38, 0.82, YEL);
+    return g;
+  };
+  const intake = g => { // blue feed openings on the three sides that accept items
+    for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const s = Math.sin(a), c = Math.cos(a), at = (w, h, d, t, y, r, col, rx = 0) => g.box(w, h, d, s * r + c * t, y, c * r - s * t, col, rx, a);
+      at(0.74, 0.5, 0.3, 0, 0.56, 0.74, 0x0b0d0e); at(0.1, 0.62, 0.34, -0.42, 0.55, 0.8, INLET); at(0.1, 0.62, 0.34, 0.42, 0.55, 0.8, INLET); at(0.94, 0.1, 0.4, 0, 0.88, 0.8, INLET); at(0.74, 0.06, 0.3, 0, 0.3, 0.82, STEEL);
+    }
     return g;
   };
   const m = {};
@@ -37,13 +44,13 @@ function models() {
     { geo: rubble, ore: true, anim: () => {} },
     { geo: new Geo().add(new THREE.IcosahedronGeometry(0.15, 0), 0, 0, 0, 0xffffff).add(new THREE.IcosahedronGeometry(0.1, 0), 0.13, -0.04, 0.05, 0xc9c2ba), ore: true, anim: (e, t, o) => { const p = (e.t / 2 - 0.6) / 0.4; if (p <= 0 || !e.active) { o.scale.setScalar(0); return; } o.position.set(0, 0.24 + p * 0.27, 0.2 + p * 0.68); o.rotation.set(p * 2, e.id, p); } }] };
 
-  const furnace = base(new Geo()).box(1.6, 1.4, 1.45, 0, 0.86, -0.1, 0x8a5a44).box(1.7, 0.14, 1.55, 0, 1.6, -0.1, DARK).cyl(0.2, 0.26, 1, -0.45, 2.1, -0.45, DARK, 14).cyl(0.26, 0.26, 0.1, -0.45, 2.55, -0.45, STEEL, 14).box(0.95, 0.62, 0.1, 0, 0.98, 0.64, DARK).box(0.12, 1.1, 0.5, 0.86, 0.9, -0.1, STEEL).cyl(0.28, 0.28, 0.35, 0.4, 1.8, -0.3, TEAL, 16);
-  m.furnace = { body: furnace, parts: [{ geo: new Geo().box(0.75, 0.42, 0.06, 0, 0, 0, 0xffffff), glow: 0xff6a1a, anim: (e, t, o) => { o.position.set(0, 0.98, 0.68); } }], smoke: [-0.45, 2.7, -0.45] };
+  const furnace = intake(base(new Geo())).box(1.6, 1.4, 1.45, 0, 0.86, -0.1, 0x8a5a44).box(1.7, 0.14, 1.55, 0, 1.6, -0.1, DARK).cyl(0.2, 0.26, 1, -0.45, 2.1, -0.45, DARK, 14).cyl(0.26, 0.26, 0.1, -0.45, 2.55, -0.45, STEEL, 14).box(0.72, 0.34, 0.1, 0, 0.56, 0.64, DARK).box(0.9, 0.09, 0.2, 0, 0.78, 0.68, STEEL).box(0.5, 0.08, 0.03, 0, 1.2, 0.635, DARK).box(0.5, 0.08, 0.03, 0, 1.34, 0.635, DARK).cyl(0.28, 0.28, 0.35, 0.4, 1.8, -0.3, TEAL, 16);
+  m.furnace = { body: furnace, parts: [{ geo: new Geo().box(0.56, 0.2, 0.06, 0, 0, 0, 0xffffff), glow: 0xff6a1a, anim: (e, t, o) => { o.position.set(0, 0.54, 0.68); } }], smoke: [-0.45, 2.7, -0.45] };
 
-  const press = base(new Geo()).box(0.3, 2.1, 0.9, -0.7, 1.2, 0, TEAL).box(0.3, 2.1, 0.9, 0.7, 1.2, 0, TEAL).box(1.8, 0.5, 1, 0, 2.15, 0, TEAL).box(1.1, 0.4, 1, 0, 0.4, 0, STEEL).cyl(0.2, 0.2, 0.3, 0, 2.5, 0, STEEL, 14).box(0.32, 0.12, 0.92, -0.7, 0.9, 0, YEL).box(0.32, 0.12, 0.92, 0.7, 0.9, 0, YEL);
+  const press = intake(base(new Geo())).box(0.3, 2.1, 0.9, -0.7, 1.2, 0, TEAL).box(0.3, 2.1, 0.9, 0.7, 1.2, 0, TEAL).box(1.8, 0.5, 1, 0, 2.15, 0, TEAL).box(1.1, 0.4, 1, 0, 0.4, 0, STEEL).cyl(0.2, 0.2, 0.3, 0, 2.5, 0, STEEL, 14).box(0.32, 0.12, 0.92, -0.7, 0.9, 0, YEL).box(0.32, 0.12, 0.92, 0.7, 0.9, 0, YEL);
   m.press = { body: press, parts: [{ geo: new Geo().cyl(0.14, 0.14, 1, 0, 0.6, 0, STEEL, 12).box(0.95, 0.3, 0.8, 0, 0, 0, DARK).box(0.97, 0.08, 0.82, 0, -0.1, 0, YEL), anim: (e, t, o) => { o.position.y = 0.95 + Math.abs(Math.sin(e.spin * 0.5)) ** 0.5 * 0.55; } }] };
 
-  const asm = base(new Geo()).box(1.7, 0.75, 1.7, 0, 0.5, 0, CREAM).box(1.72, 0.12, 1.72, 0, 0.72, 0, RED).cyl(0.42, 0.5, 0.2, 0, 0.97, -0.3, DARK, 18).box(0.7, 0.06, 0.5, 0, 0.92, 0.5, STEEL).box(0.3, 0.7, 0.2, -0.68, 1.2, -0.7, DARK);
+  const asm = intake(base(new Geo())).box(1.7, 0.75, 1.7, 0, 0.5, 0, CREAM).box(1.72, 0.12, 1.72, 0, 0.72, 0, RED).cyl(0.42, 0.5, 0.2, 0, 0.97, -0.3, DARK, 18).box(0.7, 0.06, 0.5, 0, 0.92, 0.5, STEEL).box(0.3, 0.7, 0.2, -0.68, 1.2, -0.7, DARK);
   m.assembler = { body: asm, parts: [{ geo: new Geo().cyl(0.17, 0.2, 0.5, 0, 0.25, 0, YEL, 14).box(0.18, 0.8, 0.2, 0, 0.8, 0.12, YEL, 0.3).box(0.15, 0.15, 0.75, 0, 1.12, 0.55, YEL, 0.35).cyl(0.05, 0.05, 0.4, 0, 0.85, 0.85, STEEL, 8).box(0.24, 0.06, 0.1, 0, 0.66, 0.85, DARK), anim: (e, t, o) => { o.position.set(0, 1.02, -0.3); o.rotation.y = Math.sin(e.spin * 0.5) * 1.3; o.rotation.x = Math.max(0, Math.cos(e.spin)) * 0.07; } }] };
 
   const disp = base(new Geo()).box(1.5, 1.1, 1.3, 0, 0.7, -0.15, TEAL).box(1.6, 0.12, 1.4, 0, 1.3, -0.15, YEL).box(0.8, 0.55, 0.1, 0, 0.62, 0.52, DARK).cyl(0.35, 0.45, 0.3, 0, 1.5, -0.2, STEEL, 16);
@@ -54,7 +61,7 @@ function models() {
     { geo: new Geo().add(new THREE.TorusGeometry(0.5, 0.07, 8, 24), 0, 0, 0, STEEL, 0, Math.PI / 2).box(0.06, 0.95, 0.08, 0, 0, 0, STEEL).box(0.06, 0.08, 0.95, 0, 0, 0, STEEL), anim: (e, t, o) => { o.position.set(0.9, 1.05, -0.1); o.rotation.x = e.spin * 1.6; } },
     { geo: new Geo().box(0.4, 0.26, 0.05, 0, 0, 0, 0xffffff), glow: 0xff7a22, anim: (e, t, o) => o.position.set(-0.25, 0.8, 0.76) }], smoke: [-0.25, 2.5, -0.5] };
 
-  const blast = base(new Geo()).cyl(0.55, 0.85, 2.6, 0, 1.45, -0.05, 0x6f4a3a, 20).cyl(0.35, 0.55, 0.8, 0, 3.15, -0.05, DARK, 20).cyl(0.45, 0.35, 0.3, 0, 3.7, -0.05, STEEL, 20); for (const [y, r] of [[0.6, 0.83], [1.3, 0.75], [2, 0.67], [2.65, 0.59]]) blast.cyl(r, r, 0.1, 0, y, -0.05, YEL, 20);
+  const blast = intake(base(new Geo())).cyl(0.55, 0.85, 2.6, 0, 1.45, -0.05, 0x6f4a3a, 20).cyl(0.35, 0.55, 0.8, 0, 3.15, -0.05, DARK, 20).cyl(0.45, 0.35, 0.3, 0, 3.7, -0.05, STEEL, 20); for (const [y, r] of [[0.6, 0.83], [1.3, 0.75], [2, 0.67], [2.65, 0.59]]) blast.cyl(r, r, 0.1, 0, y, -0.05, YEL, 20);
   blast.cyl(0.1, 0.1, 2.6, 0.78, 1.8, -0.4, COPPER, 10).cyl(0.1, 0.1, 0.7, 0.5, 3.05, -0.3, COPPER, 10, 0, 1.2).box(0.6, 0.4, 0.3, 0, 0.65, 0.68, DARK);
   m.blast = { body: blast, parts: [{ geo: new Geo().box(0.42, 0.24, 0.05, 0, 0, 0, 0xffffff), glow: 0xffa030, anim: (e, t, o) => o.position.set(0, 0.65, 0.84) }], smoke: [0, 3.95, -0.05] };
 
@@ -166,15 +173,20 @@ export class MachineView {
     this.ghost = new Pool(this.scene, this.belts[0].g.rails, this.ghostMat, false, 128); this.ghost.mesh.renderOrder = 5;
     const arrow = new THREE.Shape([[-0.3, -0.3], [0, 0.25], [0.3, -0.3], [0, -0.12]].map(p => new THREE.Vector2(...p)));
     this.arrows = new Pool(this.scene, new THREE.ShapeGeometry(arrow).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd060, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }), false, 128);
+    this.inArrows = new Pool(this.scene, new THREE.ShapeGeometry(arrow).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5cc8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }), false, 128);
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = 'rgba(140,255,205,.8)'; x.lineWidth = 1.5; x.strokeRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 14);
     this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(28, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.22, depthWrite: false })); this.gridMesh.visible = false; this.scene.add(this.gridMesh);
     this.reach = new THREE.Mesh(new THREE.RingGeometry(11.85, 12, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.6, depthWrite: false })); this.reach.visible = false; this.scene.add(this.reach);
     this.mark = new THREE.Mesh(new THREE.BoxGeometry(1.98, 1, 1.98), new THREE.MeshBasicMaterial({ color: 0xff4020, transparent: true, opacity: 0.3, depthWrite: false })); this.mark.visible = false; this.scene.add(this.mark);
   }
+  ports(i, j, dir, out) { // blue arrows into the three intakes, optionally the yellow one out of the chute
+    const o = this.o; o.scale.setScalar(1);
+    for (let n = out ? 0 : 1; n < 4; n++) { const d = (dir + n) % 4; o.position.set(i * 2 + 1 + DX[d] * 1.35, 0.5, j * 2 + 1 + DZ[d] * 1.35); o.rotation.set(0, (n ? d + 2 : d) * Math.PI / 2, 0); o.updateMatrix(); (n ? this.inArrows : this.arrows).push(o.matrix); }
+  }
   // cells: [{i,j,dir,ok}]
   showGhost(type, cells) {
-    this.ghost.begin(); this.arrows.begin();
+    this.ghost.begin(); this.arrows.begin(); this.inArrows.begin();
     const on = !!(type && cells.length);
     this.gridMesh.visible = on; this.reach.visible = on && type === 'mast';
     if (on) {
@@ -184,12 +196,14 @@ export class MachineView {
       const o = this.o;
       for (const c of cells) {
         o.position.set(c.i * 2 + 1, 0.02, c.j * 2 + 1); o.rotation.set(0, c.dir * Math.PI / 2, 0); o.scale.setScalar(1.01); o.updateMatrix(); this.ghost.push(o.matrix);
+        if (INTAKE.has(type)) this.ports(c.i, c.j, c.dir, false);
         if (type !== 'cross' && type !== 'mast' && type !== 'solar' && type !== 'generator') { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
       }
+      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if (INTAKE.has(e.type) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true);
       o.scale.setScalar(1);
-      const l = cells[cells.length - 1]; this.gridMesh.position.set(l.i * 2, 0.045, l.j * 2); this.reach.position.set(l.i * 2 + 1, 0.06, l.j * 2 + 1);
+      this.gridMesh.position.set(l.i * 2, 0.045, l.j * 2); this.reach.position.set(l.i * 2 + 1, 0.06, l.j * 2 + 1);
     }
-    this.ghost.end(); this.arrows.end();
+    this.ghost.end(); this.arrows.end(); this.inArrows.end();
   }
   showMark(e) { this.mark.visible = !!e; if (e) { const h = BUILDINGS[e.type].h; this.mark.scale.y = h; this.mark.position.set(e.x, h / 2, e.z); } }
 
