@@ -1,6 +1,6 @@
 // Game: ties simulation, world, player, story and interface together.
 import * as THREE from 'three';
-import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK } from './data.js';
+import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS } from './data.js';
 import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
 import { World, SPOTS, ROOF_HOLES, insideHall } from './world.js';
@@ -35,6 +35,7 @@ class Game {
     this.world = new World(this.scene, this.mats, this.factory, q); this.particles = new Particles(this.scene);
     this.debris = new Debris(this.scene, this.mats.rock); this.view = new MachineView(this.scene, this.mats, this.factory, this.world, this.particles, this.debris, this.cam.position);
     this.rain = makeRain({ hx: 24, hz: 16 }, ROOF_HOLES); this.scene.add(this.rain);
+    this.rain.userData.u.holes.value = weather.holes.value; if (this.post) this.post.aoU.holes.value = weather.holes.value; // one list, so a mended hole closes everywhere
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x5a4a38, 1); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true;
     const s = this.sun.shadow; s.mapSize.setScalar([1024, 2048, 3072][q]); Object.assign(s.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 260 }); s.bias = -0.0004; s.normalBias = 0.06;
@@ -60,8 +61,25 @@ class Game {
     this.flags = {}; this.found = []; this.goalIx = 0; this.hour = 2; this.storm = 1; this.flash = 0; this.nextBolt = 5; this.played = 0; this.t = this.t || 0; this.acc = 0; this.saveT = 0; this.shadowTick = 0;
     this.build = null; this.removing = false; this.tray = false; this.dir = 0; this.drag = null; this.cells = null; this.mineT = 0; this.cine = null; this.open = null; this.last = 'belt';
     const p = this.player; p.pos.set(-19, 0, -11.6); p.vel.set(0, 0, 0); p.yaw = Math.PI; p.pitch = 0; p.battery = 14;
-    this.world.lit = 0; this.world.coreGlow = 0; this.world.city = 0; this.world.fuse.visible = true; for (const l of this.world.logs) l.mesh.visible = true;
+    this.applyRepairs(); this.world.lit = 0; this.world.coreGlow = 0; this.world.city = 0; this.world.fuse.visible = true; for (const l of this.world.logs) l.mesh.visible = true;
     if (this.hud) { this.hud.fresh.clear(); this.hud.stockEls = {}; this.hud.last = {}; this.hud.sel = null; document.getElementById('stock').replaceChildren(); this.hud.fade(0); this.hud.flash(0); this.hud.boot(''); this.hud.cine(false); }
+  }
+  // ---------- restoring the hall ----------
+  applyRepairs() { const done = this.flags.repair ||= {}; for (const id in REPAIRS) this.world.setRepair(id, done[id] || 0); this.factory.wiring = done.light >= 1; }
+  startRepair(id) {
+    const f = this.factory, r = this.flags.repair; if (r[id] !== undefined || !f.canPay(REPAIRS[id].cost)) return false;
+    f.pay(REPAIRS[id].cost); r[id] = 0; this.save(); return true;
+  }
+  repairs(dt) {
+    const r = this.flags.repair;
+    for (const id in r) if (r[id] < 1) {
+      r[id] = Math.min(1, r[id] + dt / REPAIRS[id].time); this.world.setRepair(id, r[id]);
+      if (Math.random() < dt * 14) { const [x, y, z] = this.world.repairSpot(id, r[id]); for (let k = 0; k < 4; k++) this.particles.emit(k ? 1 : 2, x, y, z, this.bright); }
+      if (this.inside && !this.cine && Math.random() < dt * 1.6) this.audio.play('mine');
+      if (r[id] < 1) continue;
+      this.factory.wiring = r.light >= 1; const all = Object.keys(REPAIRS).every(q => r[q] >= 1);
+      if (!this.cine) { this.audio.play('goal'); this.hud.toast(`Fertig: ${REPAIRS[id].name}`); this.hud.say(all ? 'Alles repariert. Ilse würde das Werk nicht wiedererkennen. Oder doch: genau so hat sie es gekannt.' : REPAIRS[id].say); } this.save();
+    }
   }
   get goal() { return GOALS[this.goalIx]; }
 
@@ -105,7 +123,7 @@ class Game {
   load() {
     const s = read(SAVE); if (!s) return this.start();
     this.reset(); Object.assign(this, { flags: s.flags, found: s.found, goalIx: Math.min(s.goal, GOALS.length - 1), hour: s.hour, storm: s.storm, played: s.played });
-    this.factory.load(s.factory); const p = this.player; p.pos.fromArray(s.pos); p.yaw = s.yaw; p.battery = s.battery;
+    this.applyRepairs(); this.factory.load(s.factory); const p = this.player; p.pos.fromArray(s.pos); p.yaw = s.yaw; p.battery = s.battery;
     this.world.lit = this.factory.gridOn ? 1 : 0; this.world.city = this.flags.done ? 1 : 0; this.world.fuse.visible = !(this.flags.fuse || this.flags.fuseIn); for (const l of this.world.logs) l.mesh.visible = !this.found.includes(l.id);
     this.resume();
   }
@@ -126,6 +144,7 @@ class Game {
       case 'resume': this.resume(); break;
       case 'tech': this.hud.sel = arg; this.hud.lab(); break;
       case 'research': if (f.startResearch(arg)) this.audio.play('build'); this.hud.lab(); break;
+      case 'repair': if (this.startRepair(arg)) this.audio.play('build'); this.hud.restore(); break;
       case 'recipe': f.setRecipe(this.open, arg); this.hud.machine(); break;
       case 'item': f.setItem(this.open, arg); this.hud.machine(); break;
       case 'scrap': f.remove(this.open); this.audio.play('remove'); this.resume(); break;
@@ -145,7 +164,7 @@ class Game {
 
   key(code) {
     if (this.cine) { if (code === 'Space' || code === 'Escape' || code === 'Enter') this.skip = true; return; }
-    if (this.state === 'panel') { if (['Escape', 'KeyE', 'KeyT', 'KeyJ'].includes(code)) { this.input.use = false; this.resume(); } return; }
+    if (this.state === 'panel') { if (['Escape', 'KeyE', 'KeyT', 'KeyJ', 'KeyG'].includes(code)) { this.input.use = false; this.resume(); } return; }
     if (this.state === 'pause') { if (code === 'Escape') this.resume(); return; }
     if (this.state !== 'play') return;
     const n = /^Digit(\d)$/.exec(code);
@@ -157,6 +176,7 @@ class Game {
       case 'KeyB': this.select(this.build ? null : this.last); break;
       case 'KeyX': if (this.factory.coreOn) { this.build = null; this.drag = null; this.tray = false; this.removing = !this.removing; this.audio.play('ui'); } break;
       case 'KeyT': if (this.factory.coreOn) this.panel(() => this.hud.lab()); else this.hud.toast('Das Forschungspult braucht erst Strom und den Kern', true); break;
+      case 'KeyG': if (this.factory.coreOn) this.panel(() => this.hud.restore()); else this.hud.toast('Erst muss der Kern wach sein, dann kannst du die Halle restaurieren', true); break;
       case 'KeyJ': this.panel(() => this.hud.tapes(LOGS, this.found)); break;
       case 'KeyF': this.lampOn = !this.lampOn; this.audio.play('ui'); break;
       case 'Escape': this.pause(); break;
@@ -230,6 +250,7 @@ class Game {
     if (!f.coreOn) out.push({ pos: SPOTS.core, r: 2.6, text: fl.charged ? 'Kern wecken' : null, note: f.gridOn ? 'Der Kern braucht einen Startimpuls. Dafür musst du voll geladen sein.' : 'Der Kern schläft.', use: () => { f.coreOn = true; for (const k in START_STOCK) f.add(k, START_STOCK[k]); this.audio.play('core'); } });
     if (f.coreOn && !fl.done && this.goal.title === 'Zünde den Kern') out.push({ pos: SPOTS.core, r: 2.6, text: 'Kern zünden', use: () => { this.cine = { id: 'outro', t: 0, cap: -1 }; this.state = 'cine'; this.skip = false; this.hud.show(false); this.hud.cine(true); this.audio.play('core'); this.hour = 21.5; } });
     out.push({ pos: SPOTS.lab, r: 1, text: f.coreOn ? 'Forschungspult' : null, note: 'Der Bildschirm bleibt schwarz.', use: () => this.key('KeyT') });
+    out.push({ pos: SPOTS.board, r: 0.8, text: f.coreOn ? 'Halle restaurieren' : null, note: 'Ein alter Bauplan der Halle. Ohne Kern fehlt dir das Material.', use: () => this.key('KeyG') });
     for (const l of W.logs) if (l.mesh.visible) out.push({ pos: l.pos, text: 'Tonband anhören', use: () => { l.mesh.visible = false; this.found.push(l.id); this.audio.play('pickup'); this.panel(() => this.hud.tape(l)); } });
     return out;
   }
@@ -260,9 +281,10 @@ class Game {
   simulate(seconds) { for (let t = 0; t < seconds; t += 1 / 30) this.tick(1 / 30); } // fast-forward for tests
 
   tick(dt) { // game time only, no input
-    this.factory.step(dt); this.played += dt;
+    this.factory.step(dt); this.played += dt; this.repairs(dt);
     const [a, n] = this.goal.progress(this);
     if (a >= n && this.goalIx < GOALS.length - 1) { this.goalIx++; if (!this.cine) this.audio.play('goal'); if (this.goal.say) this.hud.say(this.goal.say); this.save(); }
+    else if (!this.flags.hallHint && !this.cine && (this.factory.stock.plate || 0) >= REPAIRS.roof.cost.plate) { this.flags.hallHint = true; if (this.flags.repair.roof === undefined) this.hud.say(`Genug Platten für das Dach. Am Bauplan neben dem Tor${this.input.touch ? ' oder über „Halle“' : ' (oder mit G)'} kannst du die Halle restaurieren.`); }
   }
 
   update(dt) {
@@ -288,7 +310,7 @@ class Game {
     this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0 && this.state !== 'menu') { this.hudT = 0.1; this.hud.update(); }
     if (this.state === 'play') this.waypoint();
     let near = 0; for (const e of f.list) if (e.active && BUILDINGS[e.type].power) near += 1 / (1 + ((e.x - this.cam.position.x) ** 2 + (e.z - this.cam.position.z) ** 2) / 40);
-    this.audio.update(dt, { rain: this.storm, inside: this.inside, machines: near * 0.6 + (f.coreOn && this.inside ? 0.2 : 0), jet: p.jet && this.state === 'play', storm: this.storm, charged: !!this.flags.charged, hour: this.hour, menu: this.state === 'menu', finale: this.cine?.id === 'outro', done: !!this.flags.done });
+    this.audio.update(dt, { rain: this.storm, inside: this.inside, dry: (this.flags.repair?.roof || 0) >= 1, machines: near * 0.6 + (f.coreOn && this.inside ? 0.2 : 0), jet: p.jet && this.state === 'play', storm: this.storm, charged: !!this.flags.charged, hour: this.hour, menu: this.state === 'menu', finale: this.cine?.id === 'outro', done: !!this.flags.done });
   }
 
   showPrompt() {

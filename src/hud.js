@@ -1,5 +1,5 @@
 // DOM interface: visor read-outs, build bar, research, machine and pause panels.
-import { ITEMS, BUILDINGS, TECHS, RECIPES } from './data.js';
+import { ITEMS, BUILDINGS, TECHS, RECIPES, REPAIRS } from './data.js';
 const $ = s => document.querySelector(s);
 const STATUS = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' };
 
@@ -39,7 +39,7 @@ export class Hud {
       if (this.last[id] !== v) { e.lastChild.textContent = v; e.classList.toggle('up', v > (this.last[id] ?? 0)); clearTimeout(e.t); e.t = setTimeout(() => e.classList.remove('up'), 350); this.last[id] = v; }
     }
     this.bar();
-    if (this.panelId === 'lab') this.lab(); else if (this.panelId === 'machine') this.machine();
+    if (this.panelId === 'lab') this.lab(); else if (this.panelId === 'machine') this.machine(); else if (this.panelId === 'repair') this.restore();
   }
   touchUi() { // which buttons a phone shows, and what the big one does right now
     const g = this.g, c = document.body.classList, a = g.aim; c.toggle('core', g.factory.coreOn); c.toggle('building', !!g.build); c.toggle('placing', !!g.build || g.removing); c.toggle('tray', !!g.tray && !g.build && !g.removing);
@@ -57,8 +57,8 @@ export class Hud {
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
   keysHtml() {
-    if (this.g.input.touch) return `<div class="keys">${[['Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], ['Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Ziel oben links', 'antippen zeigt die Beschreibung']].map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
-    return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
+    if (this.g.input.touch) return `<div class="keys">${[['Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], ['Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Halle', 'das Fabrikgebäude restaurieren'], ['Ziel oben links', 'antippen zeigt die Beschreibung']].map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
+    return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['G', 'Halle restaurieren'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
   }
   help(back) { this.panel('help', `<div class="card"><h1>Steuerung</h1>${this.keysHtml()}<button class="btn" data-do="${back}">Zurück</button></div>`); }
   pause(s) {
@@ -75,6 +75,13 @@ export class Hud {
       ${st === 'open' ? `<button class="btn" data-do="research" data-arg="${sel}"${f.research || !f.canPay(t.cost) ? ' disabled' : ''}>${f.research ? 'Pult ist beschäftigt' : f.canPay(t.cost) ? 'Erforschen' : 'Material fehlt'}</button>` : ''}<button class="btn alt" data-do="resume">Schließen</button></div></div></div>`;
     if (this.panelId !== 'lab') return this.panel('lab', html);
     if (this.cache['#panel'] !== html) { const s = $('.tree').scrollLeft, had = document.activeElement?.dataset?.arg; this.panel('lab', html); $('.tree').scrollLeft = s; if (had) $(`.tech[data-arg="${had}"]`)?.focus(); }
+  }
+  restore() {
+    const f = this.g.factory, r = this.g.flags.repair, ids = Object.keys(REPAIRS), done = ids.filter(id => r[id] >= 1).length;
+    const job = id => { const j = REPAIRS[id], v = r[id]; return `<div class="job${v >= 1 ? ' done' : ''}"><div><b>${j.name}</b><p>${j.desc}</p>${v === undefined ? this.cost(j.cost) : ''}</div><div>${v === undefined ? `<button class="btn" data-do="repair" data-arg="${id}"${f.canPay(j.cost) ? '' : ' disabled'}>${f.canPay(j.cost) ? 'Beauftragen' : 'Material fehlt'}</button>` : v < 1 ? `in Arbeit, ${Math.floor(v * 100)} %<div class="meter"><i style="width:${Math.floor(v * 100)}%"></i></div>` : '<i>fertig</i>'}</div></div>`; };
+    const html = `<div class="card" style="max-width:760px"><h1>Halle restaurieren</h1><p>${done === ids.length ? 'Kernwerk 9 steht wieder da wie neu.' : `${done} von ${ids.length} Arbeiten fertig. Bezahlt wird aus deinem Lager, gearbeitet wird von allein, auch während du weiterbaust.`}</p><div class="jobs">${ids.map(job).join('')}</div><button class="btn alt" data-do="resume">Schließen</button></div>`;
+    if (this.panelId !== 'repair') return this.panel('repair', html);
+    if (this.cache['#panel'] !== html) { const s = $('.card').scrollTop, had = document.activeElement?.dataset?.arg; this.panel('repair', html); $('.card').scrollTop = s; if (had) $(`.job [data-arg="${had}"]`)?.focus(); }
   }
   machine() {
     const e = this.g.open, f = this.g.factory, b = BUILDINGS[e.type], bag = o => Object.entries(o).filter(q => q[1]).map(([k, v]) => `<span class="cost">${this.img(k)}${v} ${ITEMS[k].name}</span>`).join('') || 'leer';

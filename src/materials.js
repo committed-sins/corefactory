@@ -32,7 +32,9 @@ function surface(size, bump, metres, fn) {
   return s;
 }
 
-export const weather = { wet: { value: 0 }, holes: { value: [] } }; // shared by all materials
+export const weather = { wet: { value: 0 }, dry: { value: 0 }, holes: { value: [] } }; // shared by all materials
+// How far each restoration has come, 0..1. The work sweeps through the hall from west to east.
+export const mend = { roof: { value: 0 }, windows: { value: 0 }, walls: { value: 0 }, floor: { value: 0 }, none: { value: 0 } };
 
 // Four independent noises in one texture, contrast-stretched to use the full range.
 function noiseTextures() {
@@ -46,29 +48,32 @@ function noiseTextures() {
 
 // p: rust threshold (1 = none), chips 0..1, grime 0..1, detail (fine normal strength), drip 0..1, zoom, pool (puddles), soak (gets wet in rain)
 function age(mat, noise, lite, p) {
-  p = { rust: 1.2, chips: 0, grime: 0.4, detail: 0.35, drip: 0, zoom: 1, pool: false, soak: false, shine: 0.45, ...p };
+  p = { rust: 1.2, chips: 0, grime: 0.4, detail: 0.35, drip: 0, zoom: 1, pool: false, soak: false, shine: 0.45, mend: 'none', ...p };
   const f = v => Number(v).toFixed(3);
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, noise, weather);
+    Object.assign(s.uniforms, noise, weather, { mend: mend[p.mend] });
     s.vertexShader = 'attribute vec4 rim; varying vec4 vRim; varying vec2 vN; varying vec3 vW; varying float vUp;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       vRim=rim; vN=uv*${f(p.zoom)}; vec4 wq=vec4(position,1.); vec3 wn=normal;
       #ifdef USE_INSTANCING
         wq=instanceMatrix*wq; wn=mat3(instanceMatrix)*wn; vec2 io=fract(instanceMatrix[3].xz*vec2(.137,.219)); vN+=io; vMapUv+=io; vNormalMapUv+=io; vRoughnessMapUv+=io;
       #endif
       vW=(modelMatrix*wq).xyz; vUp=normalize(mat3(modelMatrix)*wn).y;`);
-    s.fragmentShader = `uniform sampler2D noiseT,noiseN; uniform float wet; varying vec4 vRim; varying vec2 vN; varying vec3 vW; varying float vUp; float pool=0.;
+    s.fragmentShader = `uniform sampler2D noiseT,noiseN; uniform float wet,dry,mend; varying vec4 vRim; varying vec2 vN; varying vec3 vW; varying float vUp; float pool=0.,fx=0.;
       ${p.pool ? `uniform vec4 holes[${weather.holes.value.length}];` : ''}
       ` + s.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       vec4 n1=texture2D(noiseT,vN*.41), n2=texture2D(noiseT,vN*2.3+.3), n3=${lite ? 'n2.gbar' : 'texture2D(noiseT,vN*9.7+.7)'};
       float rd=min(vRim.z-abs(vRim.x),vRim.w-abs(vRim.y))*${f(p.zoom)}, edge=vRim.z>0.?exp(-max(rd,0.)*52.):0.;
-      float grime=smoothstep(.3,.85,n1.g*.55+n2.b*.5); vec3 dc=diffuseColor.rgb;
-      dc*=(.8+.4*n3.r)*(.82+.36*n1.a); dc=mix(dc,dc*vec3(.42,.38,.33)+vec3(.012,.01,.008),grime*${f(p.grime)});
-      ${p.drip ? `float dr=texture2D(noiseT,vec2(vN.x*5.,vN.y*.32)).b; dr=smoothstep(.56,.86,dr*.75+n1.r*.35)*(1.-abs(vUp)); dc=mix(dc,vec3(.13,.062,.03),dr*${f(p.drip)});` : ''}
-      ${p.chips ? `float chip=smoothstep(.64,.7,edge*.3+n2.r*.34+n3.g*.3+n1.b*.1)*${f(p.chips)}; dc=mix(dc,vec3(.33,.32,.30)*(.7+.5*n3.b),chip); roughnessFactor=mix(roughnessFactor,.42,chip); metalnessFactor=mix(metalnessFactor,.85,chip);` : ''}
-      ${p.rust < 1.1 ? `float ru=smoothstep(${f(p.rust)},${f(p.rust + 0.16)},n1.r*.52+n2.g*.3+n3.b*.18+edge*.1); dc=mix(dc,mix(vec3(.052,.024,.015),vec3(.25,.098,.036),n3.g*.6+n2.a*.45),ru*.94); roughnessFactor=mix(roughnessFactor,.96,ru); metalnessFactor*=1.-ru;` : ''}
-      roughnessFactor=clamp(roughnessFactor+(n3.a-.5)*.22+grime*.12,.05,1.);
+      if(mend>0.) fx=clamp((mend*1.2-(vW.x+24.8)/49.6)/.12+(n1.r-.5)*.7*(1.-step(1.,mend)),0.,1.)*step(max(abs(vW.x)-25.2,abs(vW.z)-17.2),0.);
+      float old=1.-fx, grime=old*smoothstep(.3,.85,n1.g*.55+n2.b*.5); vec3 dc=diffuseColor.rgb;
+      dc*=mix((.8+.4*n3.r)*(.82+.36*n1.a),.94+.1*n3.r,fx); dc=mix(dc,dc*vec3(.42,.38,.33)+vec3(.012,.01,.008),grime*${f(p.grime)});
+      ${p.drip ? `float dr=texture2D(noiseT,vec2(vN.x*5.,vN.y*.32)).b; dr=smoothstep(.56,.86,dr*.75+n1.r*.35)*(1.-abs(vUp)); dc=mix(dc,vec3(.13,.062,.03),dr*old*${f(p.drip)});` : ''}
+      ${p.chips ? `float chip=smoothstep(.64,.7,edge*.3+n2.r*.34+n3.g*.3+n1.b*.1)*old*${f(p.chips)}; dc=mix(dc,vec3(.33,.32,.30)*(.7+.5*n3.b),chip); roughnessFactor=mix(roughnessFactor,.42,chip); metalnessFactor=mix(metalnessFactor,.85,chip);` : ''}
+      ${p.rust < 1.1 ? `float ru=smoothstep(${f(p.rust)},${f(p.rust + 0.16)},n1.r*.52+n2.g*.3+n3.b*.18+edge*.1)*old; dc=mix(dc,mix(vec3(.052,.024,.015),vec3(.25,.098,.036),n3.g*.6+n2.a*.45),ru*.94); roughnessFactor=mix(roughnessFactor,.96,ru); metalnessFactor*=1.-ru;` : ''}
+      ${p.paint ? `float brown=step(vColor.b*2.,vColor.r)*step(vColor.r,.3); dc=mix(dc,vec3(.062,.135,.122)*(.9+.2*n3.r),fx*brown);` : ''}
+      ${p.pool ? `dc=mix(dc,vec3(.105,.117,.117)*(.94+.1*n1.r)*(.97+.06*n3.g),fx*.86); roughnessFactor=mix(roughnessFactor,.34,fx);` : ''}
+      roughnessFactor=clamp(roughnessFactor+(n3.a-.5)*mix(.22,.05,fx)+grime*.12,.05,1.);
       ${p.pool ? `if(vUp>.8){ float hp=0.; for(int i=0;i<${weather.holes.value.length};i++){ vec4 b=holes[i]; vec2 q=max(max(b.xz-vW.xz,vW.xz-b.yw),0.); hp=max(hp,1.-length(q)/5.); } float pn=texture2D(noiseT,vW.xz*.045).a*.7+texture2D(noiseT,vW.xz*.21).r*.3;
-        float damp=smoothstep(.62,.8,pn+hp*.32); pool=smoothstep(.8,.84,pn+hp*.3); dc*=mix(1.,.5,damp); roughnessFactor=mix(roughnessFactor,.3,damp*.6); roughnessFactor=mix(roughnessFactor,.045,pool); }` : ''}
+        float damp=smoothstep(.62,.8,pn+hp*.32)*(1.-dry)*old; pool=smoothstep(.8+dry*.4,.84+dry*.4,pn+hp*.3)*(1.-smoothstep(.0,.3,fx)); dc*=mix(1.,.5,damp); roughnessFactor=mix(roughnessFactor,.3,damp*.6); roughnessFactor=mix(roughnessFactor,.045,pool); }` : ''}
       ${p.soak ? `float open=wet*step(1.,max(abs(vW.x)-23.6,abs(vW.z)-15.6)+1.); dc*=1.-.42*open; roughnessFactor=mix(roughnessFactor,roughnessFactor*${f(p.shine)},open*(.4+.6*max(vUp,0.)));` : ''}
       diffuseColor.rgb=dc;`).replace('#include <normal_fragment_maps>', `${lite ? '' : `
       #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -80,9 +85,9 @@ function age(mat, noise, lite, p) {
       #ifdef USE_NORMALMAP_TANGENTSPACE
         normal=normalize(normal+tbn[0]*dn.x+tbn[1]*dn.y);
       #endif`}
-      normal=normalize(mix(normal,flatN,pool));`);
+      normal=normalize(mix(normal,flatN,max(pool,fx*${p.pool ? ".96" : ".25"})));`);
   };
-  mat.customProgramCacheKey = () => JSON.stringify(p) + lite;
+  mat.customProgramCacheKey = () => JSON.stringify({ ...p, mend: 0 }) + lite;
   return mat;
 }
 
@@ -119,15 +124,18 @@ export function makeMaterials(quality, holes) {
   }), { metalness }, { grime: 0.35, detail: 0.6, zoom: 0.5, soak: true });
   const glass = new THREE.MeshStandardMaterial({ color: 0xaebfba, roughness: 0.12, metalness: 0, transparent: true, side: THREE.DoubleSide, depthWrite: false });
   glass.onBeforeCompile = s => { // dusty panes, dirt gathers in patches
-    Object.assign(s.uniforms, noise); s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = 'uniform sampler2D noiseT; varying vec3 vW;\n' + s.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-      vec2 gq=vec2(vW.x+vW.z,vW.y+vW.z*step(10.,vW.y)); vec4 a1=texture2D(noiseT,gq*.13), a2=texture2D(noiseT,gq*.9); float dirt=smoothstep(.3,.95,a1.r*.6+a2.g*.5); diffuseColor.a=.07+dirt*.42; diffuseColor.rgb*=mix(1.,.62,dirt); roughnessFactor=.08+dirt*.6;`);
+    Object.assign(s.uniforms, noise, { washed: mend.windows, sky: mend.roof }); s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = 'uniform sampler2D noiseT; uniform float washed,sky; varying vec3 vW;\n' + s.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      vec2 gq=vec2(vW.x+vW.z,vW.y+vW.z*step(10.,vW.y)); vec4 a1=texture2D(noiseT,gq*.13), a2=texture2D(noiseT,gq*.9); float dirt=smoothstep(.3,.95,a1.r*.6+a2.g*.5)*(1.-.85*(vW.y>9.?sky:smoothstep(-.1,.0,washed*1.2-.1-(vW.x+24.8)/49.6))); diffuseColor.a=.07+dirt*.42; diffuseColor.rgb*=mix(1.,.62,dirt); roughnessFactor=.08+dirt*.6;`);
   };
-  const painted = { rust: 0.71, chips: 0.9, grime: 0.62, drip: 0.45, detail: 0.13, soak: true };
+  const painted = { paint: true, rust: 0.71, chips: 0.9, grime: 0.62, drip: 0.45, detail: 0.13, soak: true };
   return {
     ores: { iron_ore: veins([112, 104, 98], [122, 72, 50], 0.6, 0.12, 0.95), copper_ore: veins([118, 112, 102], [62, 132, 106], 0.55, 0.1, 1), coal: veins([62, 60, 59], [26, 27, 31], 0.28, 0.05, 1.9), crystal: veins([98, 106, 118], [92, 168, 214], 0.2, 0.05, 0.7) },
-    rock: std(stone, {}, { detail: 0.6 }), concrete: std(concrete, {}, { grime: 0.6, pool: true, detail: 0.3 }), brick: std(brick, {}, { grime: 0.75, drip: 0.3, detail: 0.45, soak: true }),
+    rock: std(stone, {}, { detail: 0.6 }), concrete: std(concrete, {}, { grime: 0.6, pool: true, detail: 0.3, mend: 'floor' }), brick: std(brick, {}, { grime: 0.75, drip: 0.3, detail: 0.45, soak: true }),
     sheet: std(sheet, { metalness: 0.5, side: THREE.DoubleSide }, { rust: 0.5, grime: 0.55, drip: 0.75, detail: 0.2, soak: true }),
+    // the hall shares its look (and the compiled shaders) with the yard, but can be restored
+    hallBrick: std(brick, {}, { grime: 0.75, drip: 0.3, detail: 0.45, soak: true, mend: 'walls' }), hallSheet: std(sheet, { metalness: 0.5, side: THREE.DoubleSide }, { rust: 0.5, grime: 0.55, drip: 0.75, detail: 0.2, soak: true, mend: 'walls' }),
+    hallSteel: std(paint, { metalness: 0.12 }, { ...painted, mend: 'walls' }), marks: std(paint, { metalness: 0.12 }, { ...painted, mend: 'floor' }),
     painted: std(paint, { metalness: 0.12 }, painted), arm: std(paint, { metalness: 0.12 }, { ...painted, zoom: 7, rust: 0.8, soak: false }),
     ground: std(ground, {}, { grime: 0.3, detail: 0.8, soak: true, shine: 0.86 }), glass,
   };

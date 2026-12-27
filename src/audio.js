@@ -73,7 +73,7 @@ export class Audio {
     if (!this.ctx) return; const t = this.ctx.currentTime, to = (p, v) => p.setTargetAtTime(v, t, 0.25);
     const gust = 0.82 + 0.13 * Math.sin(t * 0.31) + 0.08 * Math.sin(t * 0.83 + 2); // showers swell and fade
     to(this.rain, s.rain * gust * (s.inside ? 0.16 : 0.75)); to(this.roof, s.rain * gust * (s.inside ? 0.62 : 0.05));
-    if (s.rain > 0.2 && s.inside && Math.random() < dt * 1.3) { const f = 700 + Math.random() * 900; this.tone(f, 0.09, { gain: 0.03, to: f * 1.7 }); this.tone(f * 0.6, 0.16, { gain: 0.014, to: f, at: 0.05 }); } // leaks in the roof
+    if (s.rain > 0.2 && s.inside && !s.dry && Math.random() < dt * 1.3) { const f = 700 + Math.random() * 900; this.tone(f, 0.09, { gain: 0.03, to: f * 1.7 }); this.tone(f * 0.6, 0.16, { gain: 0.014, to: f, at: 0.05 }); } // leaks in the roof
     to(this.wind.g, (s.inside ? 0.05 : 0.13) * (0.7 + 0.3 * Math.sin(t * 0.37)) * (1 + s.rain)); to(this.wind.f, 260 + 120 * Math.sin(t * 0.23)); this.jet.g.setTargetAtTime(s.jet ? 0.2 : 0, t, 0.05);
     for (const m of this.motor) to(m.g, m.k * Math.min(1.6, s.machines));
     this.score.update(dt, s);
