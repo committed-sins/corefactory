@@ -7,6 +7,7 @@
 ![Die Fabrikhalle am Morgen](screenshots/halle-morgen.jpg)
 ![Die Fabrikhalle bei Nacht](screenshots/halle-nacht.jpg)
 ![Die restaurierte Halle](screenshots/halle-restauriert.jpg)
+![Das erweiterte Werk](screenshots/werk-erweitert.jpg)
 ![Der Hof am Abend](screenshots/hof-abend.jpg)
 ![Eisenerz von Hand abbauen, daneben ein Bohrer](screenshots/erzabbau.jpg)
 
@@ -20,7 +21,8 @@ Du bist K-17, ein alter Roboter in einer verlassenen Fabrik, die seit 41 Jahren 
 - **Produktionslinien**: Bohrer, Schmelzöfen, Pressen, Montageroboter und mehr, verbunden mit Förderbändern, die du mit der Maus ziehst.
 - **Einfache Regeln**: Jede Maschine braucht ein Feld, nimmt Material von hinten und von den Seiten an und gibt es vorne aus. Alles, was im Kern oder in einem Exporter landet, ist dein Baumaterial.
 - **Restaurierung**: Sechs Arbeiten machen aus der Ruine wieder eine richtige Fabrikhalle, vom undichten Dach bis zum Hallenkran.
-- **Forschung**: 14 Technologien schalten Kupfer, Kohle, Kristalle, Stahl, neue Maschinen und Verbesserungen für den Roboter frei.
+- **Forschung**: 36 Technologien schalten Kupfer, Kohle, Kristalle, Stahl, Glas, neue Maschinen und Verbesserungen für den Roboter frei.
+- **Erweiterungen**: Südhalle, Laborflügel, Kühlturm, Solardach, Ladebogen und Drohnenhangar lassen die Fabrik wachsen.
 - **Ein Ende**: Bau Kernzellen und zünde den Kern wieder. Danach kannst du weiterbauen.
 
 ## Spielen

@@ -11,7 +11,7 @@ export class Player {
     this.g = game; this.pos = new THREE.Vector3(-19, 0, -11.6); this.vel = new THREE.Vector3(); this.yaw = Math.PI; this.pitch = 0;
     this.ground = true; this.battery = 14; this.bob = 0; this.eye = EYE; this.step = 0; this.jet = false; this.sway = 0; this.act = 0; this.stepY = 0;
   }
-  get max() { return this.g.factory.tech.has('battery') ? 200 : 100; }
+  get max() { const t = this.g.factory.tech; return t.has('battery2') ? 400 : t.has('battery') ? 200 : 100; }
 
   blockedAt(x, z, y, tall = TALL) {
     for (const c of this.g.world.near(x, z)) if (x + R > c.x0 && x - R < c.x1 && z + R > c.z0 && z - R < c.z1 && c.y1 > y + STEP && c.y0 < y + tall) return c;
@@ -25,7 +25,7 @@ export class Player {
 
   update(dt, inp) {
     const g = this.g, low = this.battery < 5 && !g.factory.gridOn, sprint = inp.sprint && !low && inp.my > 0.1;
-    const sp = (sprint ? 7.4 : 4.3) * (g.flags.charged ? 1 : 0.72);
+    const sp = (sprint ? 7.4 : 4.3) * (g.flags.charged ? 1 : 0.72) * (g.factory.tech.has('legs') ? 1.25 : 1);
     const len = Math.max(1, Math.hypot(inp.mx, inp.my)), mx = inp.mx / len, my = inp.my / len, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const wx = (-s * my + c * mx) * sp, wz = (-c * my - s * mx) * sp, k = 1 - Math.exp(-dt * (this.ground ? 11 : 3));
     this.vel.x += (wx - this.vel.x) * k; this.vel.z += (wz - this.vel.z) * k;
@@ -74,6 +74,7 @@ export class Player {
     // battery: moving and working drain it, the dock and connected masts recharge it. A full one lasts about ten minutes of walking.
     const rate = this.charging = g.flags.charged ? this.charger() : 0, was = this.battery;
     if (rate) this.battery += dt * rate; else if (g.flags.charged) this.battery -= dt * (0.03 + v * 0.03 * (sprint ? 1.6 : 1) + (this.mining ? 0.25 : 0)); else this.battery -= dt * (0.028 + v * 0.022 * (sprint ? 1.5 : 1));
+    if (!rate && g.factory.tech.has('skin') && !g.inside) this.battery += dt * 0.6 * g.factory.daylight;
     this.battery = clamp(this.battery, 0, this.max);
     if (g.flags.charged && was > this.max * 0.2 && this.battery <= this.max * 0.2) { g.hud.toast('Akku bei 20 %. Lade an der Ladestation oder direkt neben einem Strommast.', true); g.audio.play('no'); }
   }
@@ -81,6 +82,7 @@ export class Player {
   charger() { // charge per second at the spot where the robot stands
     const f = this.g.factory, p = this.pos; if (!f.gridOn) return 0;
     if (Math.hypot(p.x - SPOTS.dock.x, p.z - SPOTS.dock.z) < 2.4) return 12;
+    if (f.ext.has('gate') && Math.abs(p.x) < 6 && Math.abs(p.z - 14) < 1.8) return 12;
     return f.list.some(e => e.type === 'mast' && e.linked && Math.hypot(p.x - e.x, p.z - e.z) < 2.6) ? 6 : 0;
   }
   camera(cam) {

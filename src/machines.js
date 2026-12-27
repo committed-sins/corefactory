@@ -1,7 +1,7 @@
 // Draws the factory with instancing: one InstancedMesh per machine part, belt shape and item type.
 import * as THREE from 'three';
 import { Geo } from './gfx.js';
-import { BUILDINGS, ITEMS, INTAKE, SINK } from './data.js';
+import { BUILDINGS, ITEMS, INTAKE, SINK, ONEWAY, PASSIVE } from './data.js';
 import { DX, DZ } from './factory.js';
 import { ORE_LOOK } from './world.js';
 
@@ -97,6 +97,52 @@ function models() {
 
   const solar = new Geo().box(0.5, 0.12, 0.5, 0, 0.06, 0, DARK).cyl(0.07, 0.07, 0.9, 0, 0.5, 0, STEEL, 10).box(1.9, 0.07, 1.7, 0, 1, 0, STEEL, 0.4); for (let a = -1; a <= 1; a++) for (const b of [-0.4, 0.4]) solar.box(0.57, 0.03, 0.74, a * 0.61, 1.045 - b * 0.39, b * 0.92 + 0.02, 0x14284a, 0.4);
   m.solar = { body: solar, parts: [] };
+
+  // tunnel: a hood over a ramp; blue goes down, orange comes up again
+  const tun = new Geo().box(1.84, 0.14, 1.84, 0, 0.07, 0, DARK).box(1.7, 0.5, 1, 0, 0.42, 0, 0x5d6663).box(1.5, 0.1, 0.9, 0, 0.7, 0, TEAL);
+  for (const [z, col] of [[-1, INLET], [1, YEL]]) { tun.box(1.1, 0.4, 0.44, 0, 0.36, z * 0.55, 0x0b0d0e).box(0.14, 0.52, 0.5, -0.62, 0.38, z * 0.68, col).box(0.14, 0.52, 0.5, 0.62, 0.38, z * 0.68, col).box(1.38, 0.1, 0.5, 0, 0.66, z * 0.68, col).box(1, 0.05, 0.4, 0, 0.2, z * 0.8, 0x1c1e1f, z * 0.25); tun.bolts([[-0.62, 0.72, z * 0.8], [0.62, 0.72, z * 0.8]]); }
+  for (let k = 0; k < 4; k++) tun.box(0.12, 0.02, 0.6, -0.5 + k * 0.33, 0.76, 0, k % 2 ? 0x1d1c1a : 0xd9a21b, 0, 0.5);
+  m.tunnel = { body: tun, parts: [] };
+
+  // sorter: like the splitter, with a scanner bridge and a flap that points at the way the last item took
+  const sort = new Geo().box(1.8, 0.2, 1.8, 0, 0.1, 0, DARK).box(1.15, 0.3, 1.15, 0, 0.33, 0, CREAM).box(1.3, 0.1, 0.3, 0, 1.02, -0.25, TEAL).box(0.12, 0.6, 0.26, -0.6, 0.74, -0.25, TEAL).box(0.12, 0.6, 0.26, 0.6, 0.74, -0.25, TEAL).box(0.4, 0.14, 0.34, 0, 1.12, -0.25, DARK);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, s = Math.sin(a), c = Math.cos(a), col = k === 2 ? INLET : k ? 0xd9a21b : YEL, at = (w, h, d, t, y, r, q) => sort.box(w, h, d, s * r + c * t, y, c * r - s * t, q, 0, a); at(1.05, 0.05, 0.4, 0, 0.33, 0.78, 0x1c1e1f); at(0.12, 0.34, 0.44, -0.62, 0.37, 0.76, col); at(0.12, 0.34, 0.44, 0.62, 0.37, 0.76, col); }
+  m.sorter = { body: sort, parts: [
+    { geo: new Geo().box(0.08, 0.16, 0.8, 0, 0, 0.1, STEEL).cyl(0.09, 0.09, 0.2, 0, 0, -0.3, DARK, 10), anim: (e, t, o) => { const type = Object.keys(e.in)[0], to = !type || type === e.item ? 0 : e.next ? -0.7 : 0.7; e.turn = (e.turn || 0) + (to - (e.turn || 0)) * 0.3; o.position.set(0, 0.58, 0.05); o.rotation.y = e.turn; } },
+    { geo: new Geo().box(0.9, 0.04, 0.05, 0, 0, 0, 0xffffff), glow: 0xff3a5a, always: true, anim: (e, t, o) => o.position.set(0, 0.95, -0.25) }] };
+
+  // buffer store: hopper with a window that shows how full it is
+  const store = intake(base(new Geo())).box(1.6, 1.3, 1.5, 0, 1.45, -0.05, TEAL).box(1.72, 0.12, 1.62, 0, 2.14, -0.05, DARK).box(1.72, 0.12, 1.62, 0, 0.86, -0.05, YEL).box(0.5, 1.1, 0.06, 0, 1.48, 0.7, 0x0d1112).box(0.08, 1.2, 0.1, -0.29, 1.48, 0.72, CREAM).box(0.08, 1.2, 0.1, 0.29, 1.48, 0.72, CREAM).box(0.7, 0.16, 0.7, 0, 2.26, -0.05, STEEL);
+  for (const x of [-0.55, 0.55]) for (const z of [-0.6, 0.5]) store.box(0.14, 0.7, 0.14, x, 0.5, z, DARK); for (const x of [-0.74, 0.74]) store.bolts([[x, 1.05, 0.71, 'z'], [x, 1.5, 0.71, 'z'], [x, 1.95, 0.71, 'z']]); for (let k = 0; k < 4; k++) store.box(0.04, 1.2, 0.06, -0.82, 1.48, -0.6 + k * 0.36, DARK).box(0.04, 1.2, 0.06, 0.82, 1.48, -0.6 + k * 0.36, DARK);
+  m.store = { body: store, parts: [{ geo: new Geo().box(0.44, 1, 0.04, 0, 0.5, 0, 0xffffff), glow: 0xffa63a, always: true, anim: (e, t, o) => { o.position.set(0, 0.96, 0.725); o.scale.y = Math.max(0.01, (e.level || 0) * 1.04); } }] };
+
+  // arc furnace: round vessel, three electrodes that dip into the melt
+  const arc = intake(base(new Geo())).cyl(0.8, 0.72, 1.1, 0, 1.05, -0.05, 0x4b4f50, 26).cyl(0.84, 0.84, 0.12, 0, 0.62, -0.05, YEL, 26).cyl(0.84, 0.84, 0.12, 0, 1.52, -0.05, YEL, 26).cyl(0.55, 0.8, 0.26, 0, 1.72, -0.05, 0x8a5a44, 26).box(0.7, 0.36, 0.16, 0, 0.58, 0.66, DARK).box(0.24, 2.6, 0.3, -0.76, 1.5, -0.74, TEAL).box(1.1, 0.14, 0.16, -0.3, 2.78, -0.6, TEAL, 0, -0.5);
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; arc.box(0.07, 0.8, 0.05, Math.sin(a) * 0.78, 1.06, Math.cos(a) * 0.78 - 0.05, 0x3a3f3f, 0, a); } for (const x of [-0.2, 0, 0.2]) arc.tube([[-0.7, 2.5, -0.7], [-0.4 + x, 2.95, -0.5], [x, 2.7, -0.15]], 0.035, COPPER);
+  m.arc = { body: arc, parts: [
+    { geo: new Geo().cyl(0.08, 0.08, 1.1, 0, 0, 0.16, 0x25282a, 12).cyl(0.08, 0.08, 1.1, -0.17, 0, -0.12, 0x25282a, 12).cyl(0.08, 0.08, 1.1, 0.17, 0, -0.12, 0x25282a, 12).cyl(0.32, 0.32, 0.08, 0, 0.42, -0.02, STEEL, 18), anim: (e, t, o) => o.position.set(0, 2.2 - (e.heat || 0) * 0.18 + (e.active ? Math.sin(e.spin * 3) * 0.02 : 0), -0.05) },
+    { geo: new Geo().cyl(0.4, 0.4, 0.05, 0, 0, 0, 0xffffff, 20), glow: 0xa8c4ff, anim: (e, t, o) => o.position.set(0, 1.85, -0.05) },
+    { geo: new Geo().box(0.54, 0.2, 0.05, 0, 0, 0, 0xffffff), glow: 0xff7a1a, anim: (e, t, o) => o.position.set(0, 0.56, 0.76) }], smoke: [0.35, 2.3, -0.3] };
+
+  // deep drill: tall derrick around a thick rotating string
+  const deep = base(new Geo()); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) deep.box(0.15, 3.3, 0.15, a * 0.6, 1.75, b * 0.6, YEL, -b * 0.13, 0, a * 0.13).box(0.34, 0.12, 0.34, a * 0.8, 0.2, b * 0.8, STEEL);
+  for (const [y, w] of [[0.9, 1.45], [1.7, 1.24], [2.5, 1.02]]) for (const s of [-1, 1]) deep.box(w, 0.08, 0.08, 0, y, s * w * 0.5, DARK).box(0.08, 0.08, w, s * w * 0.5, y, 0, DARK);
+  deep.box(1, 0.18, 1, 0, 3.4, 0, DARK).cyl(0.22, 0.22, 0.3, 0, 3.58, 0, TEAL, 16).box(0.5, 0.6, 0.4, -0.62, 0.5, -0.5, TEAL).cyl(0.2, 0.2, 0.7, 0.62, 0.5, -0.5, STEEL, 14).tube([[0.62, 0.9, -0.5], [0.8, 1.6, -0.5], [0.5, 2.9, -0.3], [0.12, 3.3, 0]], 0.05, 0x1b1c1c);
+  const string = new Geo().cyl(0.13, 0.13, 2.9, 0, 0, 0, 0x6d7472, 14); for (let k = 0; k < 34; k++) { const a = k * 0.6; string.box(0.2, 0.03, 0.15, Math.sin(a) * 0.2, -1.4 + k * 0.05, Math.cos(a) * 0.2, k % 4 ? STEEL : 0xb9bfbc, 0, a - Math.PI / 2, 0.24); }
+  m.deepdrill = { body: deep, parts: [
+    { geo: string, anim: (e, t, o) => { o.position.set(0, 1.75 + Math.sin(e.spin * 0.7) * 0.1, 0); o.rotation.y = -e.spin * 1.8; } },
+    { geo: new Geo().box(0.8, 0.34, 0.5, 0, 0, 0, YEL).cyl(0.26, 0.26, 0.4, 0, 0.1, 0, DARK, 16).box(0.14, 0.44, 0.34, -0.42, 0, 0, DARK).box(0.14, 0.44, 0.34, 0.42, 0, 0, DARK), anim: (e, t, o) => o.position.set(0, 2.55 + Math.sin(e.spin * 0.7) * 0.22, 0) },
+    { geo: rubble, ore: true, anim: (e, t, o) => o.position.set(0, 0.14, 0) }] };
+
+  // wind turbine
+  const wind = new Geo().cyl(0.75, 0.85, 0.3, 0, 0.15, 0, 0x8b8578, 20).cyl(0.13, 0.3, 6.8, 0, 3.6, 0, 0xd9d4c6, 18).cyl(0.315, 0.32, 0.3, 0, 0.8, 0, YEL, 18).box(0.44, 0.44, 1.1, 0, 7.05, -0.05, 0xd9d4c6).box(0.46, 0.1, 0.5, 0, 7.1, -0.36, YEL).box(0.3, 0.8, 0.04, 0, 1.1, 0.29, DARK);
+  const rotor = new Geo().cyl(0.17, 0.22, 0.3, 0, 0, 0, YEL, 16, Math.PI / 2); for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; rotor.box(0.26, 1.3, 0.05, Math.sin(a) * 0.8, Math.cos(a) * 0.8, 0, CREAM, 0, 0, -a).box(0.17, 1.2, 0.035, Math.sin(a) * 2, Math.cos(a) * 2, 0, CREAM, 0, 0, -a); }
+  m.wind = { body: wind, parts: [{ geo: rotor, anim: (e, t, o) => { o.position.set(0, 7.05, 0.64); o.rotation.z = -e.spin * 0.45; } }] };
+
+  // battery bank
+  const accu = new Geo().box(1.8, 0.18, 1.8, 0, 0.09, 0, DARK).box(1.6, 0.14, 1.5, 0, 1.76, 0, DARK).box(0.2, 1.5, 1.4, 0.72, 0.95, 0, TEAL).box(0.2, 1.5, 1.4, -0.72, 0.95, 0, TEAL).box(1.3, 1.4, 0.1, 0, 0.95, -0.65, 0x3b4346); for (const x of [-0.36, 0, 0.36]) for (const z of [-0.3, 0.2]) accu.cyl(0.16, 0.16, 1.4, x, 0.95, z, z > 0 ? 0x4b5659 : 0x3b4346, 16).cyl(0.17, 0.17, 0.08, x, 1.5, z, COPPER, 16);
+  accu.box(1.3, 0.05, 0.05, 0, 1.86, -0.3, COPPER).box(1.3, 0.05, 0.05, 0, 1.86, 0.2, COPPER);
+  m.accu = { body: accu, parts: [{ geo: new Geo().box(0.1, 1, 0.04, -0.36, 0.5, 0, 0xffffff).box(0.1, 1, 0.04, 0, 0.5, 0, 0xffffff).box(0.1, 1, 0.04, 0.36, 0.5, 0, 0xffffff), glow: 0x4fffb0, always: true, anim: (e, t, o) => { o.position.set(0, 0.32, 0.375); o.scale.y = Math.max(0.01, (e.level || 0) * 1.15); } }] };
   return m;
 }
 
@@ -112,6 +158,9 @@ function itemGeos() {
   g.circuit = new Geo().box(0.38, 0.03, 0.3, 0, 0.03, 0, 0x2f8f56).box(0.12, 0.05, 0.12, 0, 0.06, 0, 0x181a1c).box(0.05, 0.05, 0.08, 0.13, 0.06, 0.06, 0xd9b24a).box(0.05, 0.07, 0.05, -0.12, 0.07, -0.07, 0xc9d0d2);
   g.steel = new Geo().box(0.44, 0.04, 0.2, 0, 0.02, 0, 0x7f95a8).box(0.44, 0.14, 0.05, 0, 0.11, 0, 0x7f95a8).box(0.44, 0.04, 0.2, 0, 0.19, 0, 0x7f95a8);
   g.motor = new Geo().cyl(0.14, 0.14, 0.3, 0, 0.15, 0, 0xb84a30, 14, 0, Math.PI / 2).cyl(0.04, 0.04, 0.48, 0, 0.15, 0, 0xc9d0d2, 8, 0, Math.PI / 2).box(0.3, 0.05, 0.3, 0, 0.025, 0, 0x2b3133);
+  g.quartz = ore(0xe6dcc2); g.glass = new Geo().box(0.42, 0.34, 0.035, 0, 0.2, 0, 0xa9e2dc, -0.25).box(0.42, 0.34, 0.035, 0, 0.2, 0.09, 0xc8f0ea, -0.25).box(0.4, 0.05, 0.24, 0, 0.025, 0.03, 0x6b5a3a);
+  g.chip = new Geo().box(0.34, 0.03, 0.34, 0, 0.03, 0, 0x1d3f7a).box(0.2, 0.05, 0.2, 0, 0.065, 0, 0xc9d0d2).box(0.1, 0.02, 0.1, 0, 0.1, 0, 0x7dffe0); for (let k = 0; k < 5; k++) g.chip.box(0.03, 0.02, 0.42, -0.12 + k * 0.06, 0.02, 0, 0xd9b24a).box(0.42, 0.02, 0.03, 0, 0.02, -0.12 + k * 0.06, 0xd9b24a);
+  g.frame = new Geo(); for (const a of [-0.18, 0.18]) { for (const b of [-0.13, 0.13]) g.frame.box(0.05, 0.3, 0.05, a, 0.16, b, 0xd0762f); for (const y of [0.03, 0.29]) g.frame.box(0.05, 0.05, 0.3, a, y, 0, 0xd0762f).box(0.4, 0.05, 0.05, 0, y, a * 0.72, 0xd0762f); }
   g.core_cell = new Geo().cyl(0.13, 0.13, 0.32, 0, 0.19, 0, 0x7dffe0, 14).cyl(0.16, 0.16, 0.06, 0, 0.04, 0, 0xe0651f, 14).cyl(0.16, 0.16, 0.06, 0, 0.35, 0, 0xe0651f, 14);
   return g;
 }
@@ -168,6 +217,7 @@ class Pool {
   end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
 }
 
+const NOLAMP = new Set(['splitter', 'sorter', 'cross', 'solar', 'wind', 'accu']);
 const LAMP = { ok: new THREE.Color(0.2, 2.4, 0.7), noinput: new THREE.Color(2.6, 1.5, 0.1), full: new THREE.Color(0.3, 0.9, 3), nopower: new THREE.Color(2.8, 0.15, 0.08), idle: new THREE.Color(0.25, 0.25, 0.25) };
 
 export class MachineView {
@@ -221,10 +271,10 @@ export class MachineView {
       const o = this.o;
       for (const c of cells) {
         o.position.set(c.i * 2 + 1, 0.02, c.j * 2 + 1); o.rotation.set(0, c.dir * Math.PI / 2, 0); o.scale.setScalar(1.01); o.updateMatrix(); this.ghost.push(o.matrix);
-        if (type === 'splitter') this.splitPorts(c.i, c.j, c.dir); else if (INTAKE.has(type) || SINK.has(type)) this.ports(c.i, c.j, c.dir, false, SINK.has(type));
-        if (type !== 'cross' && type !== 'splitter' && type !== 'mast' && type !== 'solar' && !SINK.has(type)) { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
+        if (type === 'splitter' || type === 'sorter') this.splitPorts(c.i, c.j, c.dir); else if (type === 'tunnel') { o.position.set(c.i * 2 + 1 - DX[c.dir] * 1.35, 0.5, c.j * 2 + 1 - DZ[c.dir] * 1.35); o.updateMatrix(); this.inArrows.push(o.matrix); } else if (INTAKE.has(type) || SINK.has(type)) this.ports(c.i, c.j, c.dir, false, SINK.has(type));
+        if (type !== 'cross' && type !== 'splitter' && type !== 'sorter' && !PASSIVE.has(type) && !SINK.has(type)) { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
       }
-      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if (e.type === 'splitter' && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.splitPorts(e.i, e.j, e.dir); else if ((INTAKE.has(e.type) || SINK.has(e.type)) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true, SINK.has(e.type));
+      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if ((e.type === 'splitter' || e.type === 'sorter') && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.splitPorts(e.i, e.j, e.dir); else if ((INTAKE.has(e.type) || SINK.has(e.type)) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true, SINK.has(e.type));
       o.scale.setScalar(1);
       this.gridMesh.position.set(l.i * 2, 0.045, l.j * 2); this.reach.position.set(l.i * 2 + 1, 0.06, l.j * 2 + 1);
     }
@@ -245,7 +295,7 @@ export class MachineView {
         // local +x of a belt facing `dir` points to direction dir+1... for dir 0 (+z) local +x is +x = dir 1
         const b = this.belts[e.curve < 0 ? 0 : e.curve === (e.dir + 1) % 4 ? 1 : 2]; b.s.push(o.matrix); b.r.push(o.matrix);
       } else this.models[e.type].pool.push(o.matrix);
-      if (!this.cols.has(e.id)) { const w = e.type === 'mast' ? 0.5 : 1.8; this.cols.set(e.id, this.world.addCol(e.x - w / 2, e.x + w / 2, e.z - w / 2, e.z + w / 2, 0, BUILDINGS[e.type].h)); }
+      if (!this.cols.has(e.id)) { const w = e.type === 'mast' ? 0.5 : e.type === 'wind' ? 0.9 : 1.8; this.cols.set(e.id, this.world.addCol(e.x - w / 2, e.x + w / 2, e.z - w / 2, e.z + w / 2, 0, BUILDINGS[e.type].h)); }
     }
     for (const [id, c] of this.cols) if (!seen.has(id)) { this.world.delCol(c); this.cols.delete(id); }
     for (const b of this.belts) { b.s.end(); b.r.end(); }
@@ -259,12 +309,12 @@ export class MachineView {
   update(t, dt, light) {
     if (this.version !== this.f.version) this.rebuild();
     const f = this.f, o = this.o, root = this.root, ratio = f.power.ratio, tmp = { x: 0, z: 0 };
-    if (f.gridOn) this.beltTex.offset.y = (this.beltTex.offset.y - dt * (f.tech.has('fastbelt') ? 1.8 : 1) * 2) % 1;
+    if (f.gridOn) this.beltTex.offset.y = (this.beltTex.offset.y - dt * f.beltSpeed * 2) % 1;
     for (const k in this.items) this.items[k].begin();
     for (const k in this.models) for (const p of this.models[k].parts) p.pool.begin();
     this.lamps.begin();
     this.smokeT -= dt; const puff = this.smokeT <= 0; if (puff) this.smokeT = 0.22;
-    const speed = dt * (f.tech.has('fastbelt') ? 5.5 : 3.2), col = this.tmpCol ||= new THREE.Color();
+    const speed = dt * f.beltSpeed * 3.2, col = this.tmpCol ||= new THREE.Color();
     for (const e of f.list) {
       if (e.type === 'belt') {
         for (const it of e.items) {
@@ -275,17 +325,17 @@ export class MachineView {
         }
         continue;
       }
-      const m = this.models[e.type], act = e.type === 'generator' ? 1 : ratio;
+      const m = this.models[e.type], act = e.type === 'generator' || e.type === 'wind' ? 1 : ratio;
       if (e.active) e.spin += dt * 5 * act;
       root.position.set(e.x, 0.02, e.z); root.rotation.y = e.dir * Math.PI / 2; root.updateMatrix();
       e.heat = (e.heat || 0) + ((e.active ? 1 : 0) - (e.heat || 0)) * Math.min(1, dt * 1.5);
       for (const p of m.parts) {
         o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); p.anim(e, t, o); o.updateMatrix(); o.scale.setScalar(1); o.matrix.premultiply(root.matrix);
-        p.pool.push(o.matrix, p.glow ? col.copy(p.col).multiplyScalar(0.06 + e.heat * (2.1 + Math.sin(t * 9 + e.id) * 0.35)) : p.ore ? ORE_TINT[e.ore] : undefined);
+        p.pool.push(o.matrix, p.glow ? col.copy(p.col).multiplyScalar(0.06 + (p.always ? 0.7 : e.heat) * (2.1 + Math.sin(t * 9 + e.id) * 0.35)) : p.ore ? ORE_TINT[e.ore] : undefined);
       }
-      if (e.type !== 'splitter' && e.type !== 'cross' && e.type !== 'solar') { o.position.set(e.type === 'mast' ? 0 : 0.78, e.type === 'mast' ? 4.75 : 0.5, e.type === 'mast' ? 0 : 0.9); o.rotation.set(0, 0, 0); o.updateMatrix(); o.matrix.premultiply(root.matrix); this.lamps.push(o.matrix, LAMP[e.status]); }
+      if (!NOLAMP.has(e.type)) { o.position.set(e.type === 'mast' ? 0 : 0.78, e.type === 'mast' ? 4.75 : 0.5, e.type === 'mast' ? 0 : 0.9); o.rotation.set(0, 0, 0); o.updateMatrix(); o.matrix.premultiply(root.matrix); this.lamps.push(o.matrix, LAMP[e.status]); }
       if (m.smoke && e.active && puff) { const v = new THREE.Vector3(...m.smoke).applyMatrix4(root.matrix); this.particles.emit(0, v.x, v.y, v.z, light); }
-      if (e.type === 'drill' && e.active && e.t < 1.25 && (e.x - this.eye.x) ** 2 + (e.z - this.eye.z) ** 2 < 900) { // only nearby rigs throw dust and chips
+      if ((e.type === 'deepdrill' || (e.type === 'drill' && e.t < 1.25)) && e.active && (e.x - this.eye.x) ** 2 + (e.z - this.eye.z) ** 2 < 900) { // only nearby rigs throw dust and chips
         const c = ORE_TINT[e.ore]; if (Math.random() < dt * 12) this.particles.emit(2, e.x + (Math.random() - 0.5) * 0.5, 0.12, e.z + (Math.random() - 0.5) * 0.5, light * 0.75, [0.45 + c.r, 0.42 + c.g, 0.4 + c.b]);
         if (Math.random() < dt * 5) this.debris.emit(e.ore, e.x, 0.12, e.z, 1, 1.7, 0.08);
       }

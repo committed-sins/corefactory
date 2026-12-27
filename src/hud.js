@@ -1,5 +1,5 @@
 // DOM interface: visor read-outs, build bar, research, machine and pause panels.
-import { ITEMS, BUILDINGS, TECHS, RECIPES, REPAIRS } from './data.js';
+import { ORE_TECH, PASSIVE, ITEMS, BUILDINGS, TECHS, RECIPES, REPAIRS, EXTENSIONS, JOBS } from './data.js';
 const $ = s => document.querySelector(s);
 const STATUS = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' };
 
@@ -7,7 +7,7 @@ export class Hud {
   constructor(game, icons) {
     this.g = game; this.icons = icons; this.cache = {}; this.fresh = new Set(); this.last = {}; this.panelId = null; this.sel = null; this.goalOpen = 0;
     $('.cells').innerHTML = '<i></i>'.repeat(10); this.stockEls = {};
-    $('#bar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) game.select(b.dataset.t); });
+    $('#bar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.dataset.t ? game.select(b.dataset.t) : game.key('KeyQ'); });
     $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) game.command(b.dataset.do, b.dataset.arg); });
     $('#panel').addEventListener('input', e => { if (e.target.dataset.set) game.setting(e.target.dataset.set, e.target.value); });
   }
@@ -19,8 +19,8 @@ export class Hud {
   say(text) { $('#say').textContent = text; $('#say').classList.add('on'); clearTimeout(this.sayT); this.sayT = setTimeout(() => $('#say').classList.remove('on'), 2600 + text.length * 55); this.g.audio.voice(text.length); }
 
   bar() {
-    const g = this.g, f = g.factory, list = g.buildList();
-    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n < 10 ? (n + 1) % 10 : ['ß', '´', 'ü'][n - 10]}</span>${this.img(t)}</button>`).join(''));
+    const g = this.g, f = g.factory, all = g.buildList(), list = g.input.touch ? all : all.slice(0, 13); if (g.build && !list.includes(g.build)) list.push(g.build); // the rest is in the catalogue
+    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n > 12 ? 'Q' : n < 10 ? (n + 1) % 10 : ['ß', '´', 'ü'][n - 10]}</span>${this.img(t)}</button>`).join('') + (g.input.touch || all.length < 14 || g.build ? '' : '<button data-t="" class="more" title="Alle Gebäude"><span>Q</span><b>alle</b></button>'));
     let hint = '';
     if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>R</kbd> oder Mausrad dreht, <kbd>Rechtsklick</kbd> beendet`}`; } else if (g.removing) hint = '<b>Abbau</b><br>Klick auf ein Gebäude reißt es ab. Du bekommst alles Material zurück.' + (g.input.touch ? '' : ' <kbd>X</kbd> beendet.');
     this.set('#hint', hint);
@@ -32,14 +32,14 @@ export class Hud {
     this.set('#goal h2', goal.title); this.set('#goal p', (g.input.touch && goal.touch) || goal.text); this.touchUi(); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
     this.set('#bat b', `${pct} %`); const on = Math.ceil(pct / 10); if (this.cache.cells !== on) { this.cache.cells = on; document.querySelectorAll('.cells i').forEach((e, k) => e.classList.toggle('on', k < on)); }
     $('#energy').classList.toggle('low', pct <= 15); $('#energy').classList.toggle('charging', !!p.charging && pct < 100); $('#visor').classList.toggle('low', g.state === 'play' && (!g.flags.charged || pct <= 10));
-    const pw = f.power; this.set('#grid', f.gridOn ? `Netz ${Math.round(pw.demand)} von ${Math.round(pw.supply)} kW${pw.ratio < 0.99 ? ', überlastet!' : ''}` : ''); $('#grid').classList.toggle('bad', f.gridOn && pw.ratio < 0.99);
+    const pw = f.power; this.set('#grid', f.gridOn ? `Netz ${Math.round(pw.demand)} von ${Math.round(pw.supply)} kW${pw.ratio < 0.99 ? ', überlastet!' : ''}${pw.cap ? `, Speicher ${Math.round(pw.stored / pw.cap * 100)} %` : ''}` : ''); $('#grid').classList.toggle('bad', f.gridOn && pw.ratio < 0.99);
     if (f.coreOn) for (const id in ITEMS) {
       const v = f.stock[id] || 0; if (!v && !this.stockEls[id]) continue;
       let e = this.stockEls[id]; if (!e) { e = this.stockEls[id] = document.createElement('div'); e.title = ITEMS[id].name; e.innerHTML = `${this.img(id)}<span></span>`; const ids = Object.keys(ITEMS), next = ids.slice(ids.indexOf(id) + 1).find(q => this.stockEls[q]); $('#stock').insertBefore(e, next ? this.stockEls[next] : null); }
       if (this.last[id] !== v) { e.lastChild.textContent = v; e.classList.toggle('up', v > (this.last[id] ?? 0)); clearTimeout(e.t); e.t = setTimeout(() => e.classList.remove('up'), 350); this.last[id] = v; }
     }
     this.bar();
-    if (this.panelId === 'lab') this.lab(); else if (this.panelId === 'machine') this.machine(); else if (this.panelId === 'repair') this.restore();
+    if (this.panelId === 'lab') this.lab(); else if (this.panelId === 'machine') this.machine(); else if (this.panelId === 'repair') this.restore(); else if (this.panelId === 'catalog') this.catalog();
   }
   touchUi() { // which buttons a phone shows, and what the big one does right now
     const g = this.g, c = document.body.classList, a = g.aim; c.toggle('core', g.factory.coreOn); c.toggle('building', !!g.build); c.toggle('placing', !!g.build || g.removing); c.toggle('tray', !!g.tray && !g.build && !g.removing);
@@ -57,8 +57,8 @@ export class Hud {
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
   keysHtml() {
-    if (this.g.input.touch) return `<div class="keys">${[['Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], ['Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Halle', 'das Fabrikgebäude restaurieren'], ['Ziel oben links', 'antippen zeigt die Beschreibung']].map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
-    return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['G', 'Halle restaurieren'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
+    if (this.g.input.touch) return `<div class="keys">${[['Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], ['Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Halle', 'das Fabrikgebäude restaurieren und erweitern'], ['Ziel oben links', 'antippen zeigt die Beschreibung']].map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
+    return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['Q', 'alle Gebäude mit Erklärung'], ['G', 'Halle restaurieren und erweitern'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
   }
   help(back) { this.panel('help', `<div class="card"><h1>Steuerung</h1>${this.keysHtml()}<button class="btn" data-do="${back}">Zurück</button></div>`); }
   pause(s) {
@@ -71,31 +71,36 @@ export class Hud {
     const f = this.g.factory, sel = this.sel ||= Object.keys(TECHS).find(t => f.techState(t) === 'open') || 'press', t = TECHS[sel], st = f.techState(sel);
     const node = id => { const q = TECHS[id], s = f.techState(id); return `<button class="tech ${s}${id === sel ? ' sel' : ''}" style="grid-column:${q.x + 1};grid-row:${q.y + 1}" data-do="tech" data-arg="${id}"><b>${q.name}</b><span>${s === 'done' ? '<i>erforscht</i>' : s === 'active' ? `<i>${Math.floor(f.research.t / q.time * 100)} %</i>` : this.cost(q.cost)}</span></button>`; };
     const need = (t.req || []).filter(r => !f.tech.has(r)).map(r => TECHS[r].name).join(' und ');
-    const html = `<div class="card lab"><h1>Forschungspult</h1><div class="tree">${Object.keys(TECHS).map(node).join('')}</div><div class="detail"><div><b>${t.name}</b><p>${t.desc}</p>${need ? `<p>Zuerst nötig: ${need}</p>` : ''}</div><div>
+    const html = `<div class="card lab"><h1>Forschungspult</h1><p>${f.tech.size} von ${Object.keys(TECHS).length} erforscht</p><div class="tree">${Object.keys(TECHS).map(node).join('')}</div><div class="detail"><div><b>${t.name}</b><p>${t.desc}</p>${need ? `<p>Zuerst nötig: ${need}</p>` : ''}</div><div>
       ${st === 'open' ? `<button class="btn" data-do="research" data-arg="${sel}"${f.research || !f.canPay(t.cost) ? ' disabled' : ''}>${f.research ? 'Pult ist beschäftigt' : f.canPay(t.cost) ? 'Erforschen' : 'Material fehlt'}</button>` : ''}<button class="btn alt" data-do="resume">Schließen</button></div></div></div>`;
     if (this.panelId !== 'lab') return this.panel('lab', html);
-    if (this.cache['#panel'] !== html) { const s = $('.tree').scrollLeft, had = document.activeElement?.dataset?.arg; this.panel('lab', html); $('.tree').scrollLeft = s; if (had) $(`.tech[data-arg="${had}"]`)?.focus(); }
+    if (this.cache['#panel'] !== html) { const s = $('.tree').scrollLeft, y = $('.card').scrollTop, had = document.activeElement?.dataset?.arg; this.panel('lab', html); $('.tree').scrollLeft = s; $('.card').scrollTop = y; if (had) $(`.tech[data-arg="${had}"]`)?.focus(); }
   }
   restore() {
-    const f = this.g.factory, r = this.g.flags.repair, ids = Object.keys(REPAIRS), done = ids.filter(id => r[id] >= 1).length;
-    const job = id => { const j = REPAIRS[id], v = r[id]; return `<div class="job${v >= 1 ? ' done' : ''}"><div><b>${j.name}</b><p>${j.desc}</p>${v === undefined ? this.cost(j.cost) : ''}</div><div>${v === undefined ? `<button class="btn" data-do="repair" data-arg="${id}"${f.canPay(j.cost) ? '' : ' disabled'}>${f.canPay(j.cost) ? 'Beauftragen' : 'Material fehlt'}</button>` : v < 1 ? `in Arbeit, ${Math.floor(v * 100)} %<div class="meter"><i style="width:${Math.floor(v * 100)}%"></i></div>` : '<i>fertig</i>'}</div></div>`; };
-    const html = `<div class="card" style="max-width:760px"><h1>Halle restaurieren</h1><p>${done === ids.length ? 'Kernwerk 9 steht wieder da wie neu.' : `${done} von ${ids.length} Arbeiten fertig. Bezahlt wird aus deinem Lager, gearbeitet wird von allein, auch während du weiterbaust.`}</p><div class="jobs">${ids.map(job).join('')}</div><button class="btn alt" data-do="resume">Schließen</button></div>`;
+    const r = this.g.flags.repair, count = o => Object.keys(o).filter(id => r[id] >= 1).length, done = count(REPAIRS), ids = Object.keys(REPAIRS), ext = Object.keys(EXTENSIONS);
+    const job = id => { const j = JOBS[id], v = r[id], why = v === undefined && this.g.jobProblem(id); return `<div class="job${v >= 1 ? ' done' : ''}"><div><b>${j.name}</b><p>${j.desc}</p>${v === undefined ? this.cost(j.cost) : ''}</div><div>${v === undefined ? `<button class="btn" data-do="repair" data-arg="${id}"${why ? ' disabled' : ''}>${why ? 'Noch nicht möglich' : 'Beauftragen'}</button>${why ? `<small>${why}</small>` : ''}` : v < 1 ? `in Arbeit, ${Math.floor(v * 100)} %<div class="meter"><i style="width:${Math.floor(v * 100)}%"></i></div>` : '<i>fertig</i>'}</div></div>`; };
+    const html = `<div class="card" style="max-width:760px"><h1>Halle restaurieren und erweitern</h1><p>Bezahlt wird aus deinem Lager, gearbeitet wird von allein, auch während du weiterbaust.</p><h2>Restaurieren (${done} von ${ids.length})</h2><div class="jobs">${ids.map(job).join('')}</div><h2>Erweitern (${count(EXTENSIONS)} von ${ext.length})</h2><div class="jobs">${ext.map(job).join('')}</div><button class="btn alt" data-do="resume">Schließen</button></div>`;
     if (this.panelId !== 'repair') return this.panel('repair', html);
     if (this.cache['#panel'] !== html) { const s = $('.card').scrollTop, had = document.activeElement?.dataset?.arg; this.panel('repair', html); $('.card').scrollTop = s; if (had) $(`.job [data-arg="${had}"]`)?.focus(); }
+  }
+  catalog() {
+    const g = this.g, f = g.factory, html = `<div class="card" style="max-width:980px"><h1>Gebäude</h1><div class="cat">${g.buildList().map(t => { const b = BUILDINGS[t]; return `<button data-do="pick" data-arg="${t}">${this.img(t)}<span><b>${b.name}</b><small>${b.desc}</small><span>${this.cost(b.cost)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}</span></span></button>`; }).join('')}</div><button class="btn alt" data-do="resume">Schließen</button></div>`;
+    if (this.panelId !== 'catalog') return this.panel('catalog', html);
+    if (this.cache['#panel'] !== html) { const s = $('.card').scrollTop, had = document.activeElement?.dataset?.arg; this.panel('catalog', html); $('.card').scrollTop = s; if (had) $(`.cat [data-arg="${had}"]`)?.focus(); }
   }
   machine() {
     const e = this.g.open, f = this.g.factory, b = BUILDINGS[e.type], bag = o => Object.entries(o).filter(q => q[1]).map(([k, v]) => `<span class="cost">${this.img(k)}${v} ${ITEMS[k].name}</span>`).join('') || 'leer';
     let body = '';
     if (e.type === 'assembler') body = `<h2>Rezept</h2>${f.recipes('assembler').map(r => `<button class="opt${r.id === e.recipe ? ' sel' : ''}" data-do="recipe" data-arg="${r.id}">${this.img(r.id)}${ITEMS[r.id].name}</button>`).join('')}<p>Braucht: ${this.need(RECIPES.assembler.find(r => r.id === e.recipe))}</p>`;
-    if (e.type === 'dispenser') body = `<h2>Ausgeben</h2>${Object.keys(ITEMS).filter(i => i === e.item || f.stock[i] !== undefined).map(i => `<button class="opt${i === e.item ? ' sel' : ''}" data-do="item" data-arg="${i}">${this.img(i)}${ITEMS[i].name} (${f.stock[i] || 0})</button>`).join('')}`;
+    if (e.type === 'dispenser' || e.type === 'sorter') body = `<h2>${e.type === 'sorter' ? 'Geradeaus durchlassen' : 'Ausgeben'}</h2>${Object.keys(ITEMS).filter(i => i === e.item || (e.type === 'sorter' && f.has(ORE_TECH[i])) || f.stock[i] !== undefined).map(i => `<button class="opt${i === e.item ? ' sel' : ''}" data-do="item" data-arg="${i}">${this.img(i)}${ITEMS[i].name}${e.type === 'sorter' ? '' : ` (${f.stock[i] || 0})`}</button>`).join('')}`;
     if (RECIPES[e.type] && e.type !== 'assembler') body = `<h2>Kann herstellen</h2>${f.recipes(e.type).map(r => `<p>${this.need(r)} wird zu ${bag(r.out)}</p>`).join('')}`;
-    const html = `<div class="card"><h1>${b.name}</h1><p>${b.desc}</p><p>Zustand: <b>${STATUS[e.status]}</b></p>${body}${e.type === 'exporter' ? `<h2>Gutgeschrieben</h2><p>${e.sent || 0} Teile${e.last ? `, zuletzt ${ITEMS[e.last].name}` : ''}</p>` : e.type === 'solar' ? '' : `<h2>Eingang</h2>${bag(e.in)}<h2>Ausgang</h2>${bag(e.out)}`}<p><button class="btn" data-do="resume">Schließen</button><button class="btn alt" data-do="scrap">Abreißen</button></p></div>`;
+    const html = `<div class="card"><h1>${b.name}</h1><p>${b.desc}</p><p>Zustand: <b>${STATUS[e.status]}</b></p>${body}${e.type === 'exporter' ? `<h2>Gutgeschrieben</h2><p>${e.sent || 0} Teile${e.last ? `, zuletzt ${ITEMS[e.last].name}` : ''}</p>` : e.type === 'accu' ? `<h2>Ladung</h2><p>Alle Speicher zusammen: ${Math.round(f.charge)} von ${Math.round(f.power.cap || 0)} kWs</p>` : e.type === 'store' ? `<h2>Inhalt</h2>${bag(e.out)}` : PASSIVE.has(e.type) || e.type === 'sorter' ? '' : `<h2>Eingang</h2>${bag(e.in)}<h2>Ausgang</h2>${bag(e.out)}`}<p><button class="btn" data-do="resume">Schließen</button><button class="btn alt" data-do="scrap">Abreißen</button></p></div>`;
     if (this.panelId !== 'machine' || this.cache['#panel'] !== html) this.panel('machine', html);
   }
   need(r) { return Object.entries(r.in).map(([k, v]) => `<span class="cost">${this.img(k)}${v} ${ITEMS[k].name}</span>`).join(''); }
   tape(l) { this.panel('tape', `<div class="card"><h1>${l.title}</h1><p style="font-size:18px;line-height:1.6">${l.text}</p><button class="btn" data-do="resume">Weiter</button></div>`); }
   tapes(all, found) { this.panel('tapes', `<div class="card"><h1>Ilses Tonbänder</h1><p>${found.length} von ${all.length} gefunden</p>${all.filter(l => found.includes(l.id)).map(l => `<h2>${l.title}</h2><p>${l.text}</p>`).join('')}<button class="btn" data-do="resume">Schließen</button></div>`); }
-  ending(time, tapes) { this.panel('end', `<div class="card"><h1>Das Licht ist wieder an</h1><p>Du hast Kernwerk 9 in ${Math.max(1, Math.round(time / 60))} Minuten Spielzeit zurück ins Leben geholt und ${tapes} von 7 Tonbändern gefunden.</p><p>Der Kern liefert jetzt 300 kW. Bau weiter, so viel du magst.</p><button class="btn" data-do="resume">Weiterbauen</button></div>`); }
+  ending(time, tapes) { this.panel('end', `<div class="card"><h1>Das Licht ist wieder an</h1><p>Du hast Kernwerk 9 in ${Math.max(1, Math.round(time / 60))} Minuten Spielzeit zurück ins Leben geholt und ${tapes} von 7 Tonbändern gefunden.</p><p>Der Kern liefert jetzt 300 kW, und Talstadt hat neue Aufträge. Es gibt noch viel zu erforschen und auszubauen.</p><button class="btn" data-do="resume">Weiterbauen</button></div>`); }
   caption(text) { const p = $('#cine p'); if (text) p.textContent = text; p.classList.toggle('on', !!text); }
   cine(on) { $('#cine').classList.toggle('on', on); if (!on) this.caption(''); }
   boot(text) { $('#boot').textContent = text; }

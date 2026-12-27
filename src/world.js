@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { Geo, clamp, lerp, smooth, rng, fbm, glowTexture } from './gfx.js';
 import { firs, meadow } from './plants.js';
-import { HALL, FLAT, key, toWorld, toCell } from './factory.js';
-import { LOGS } from './data.js';
+import { HALL, FLAT, SOUTH, key, toWorld, toCell } from './factory.js';
+import { LOGS, TECHS } from './data.js';
+import { buildAnnexes, setAnnex, annexSpot, flyDrones } from './annex.js';
+import { ORE_TECH } from './data.js';
 import { mend, weather } from './materials.js';
 
 const HX = 24, HZ = 16, HY = 10.2;
@@ -25,7 +27,7 @@ export function height(x, z) {
 
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
 // A lump of grey host rock with ore running through it in bands.
-export const ORE_LOOK = { iron_ore: [0x6b5a52, 0x96563a], copper_ore: [0x6a665c, 0x3f8a6e], coal: [0x2b2a2a, 0x121316], crystal: [0x59626e, 0x3c79a8] };
+export const ORE_LOOK = { iron_ore: [0x6b5a52, 0x96563a], copper_ore: [0x6a665c, 0x3f8a6e], coal: [0x2b2a2a, 0x121316], crystal: [0x59626e, 0x3c79a8], quartz: [0x968c7a, 0xe0d4b8] };
 export function rockGeo(variant, detail) {
   const g = new THREE.IcosahedronGeometry(0.5, detail), p = g.attributes.position, col = [], uv = [], s = variant * 3.7 + 1;
   const wave = (x, y, z) => Math.sin(x * 5.1 + s) * Math.sin(y * 6.3 + s * 2) * Math.sin(z * 4.7 + s * 3) + 0.5 * Math.sin(x * 11 + z * 9 + s) * Math.sin(y * 12 - s);
@@ -58,7 +60,7 @@ export class World {
     this.hash = new Map(); this.cols = new Set(); this.animated = [];
     this.lit = 0; // 0 dark .. 1 hall lights on
     this.coreGlow = 0; this.city = 0;
-    this.buildHall(); this.buildInterior(); this.buildYard(); this.buildTerrain(); this.buildCity(); this.buildLogs();
+    this.buildHall(); this.buildInterior(); this.buildYard(); buildAnnexes(this); for (const d of this.drones) d.need = ORE_TECH[d.ore]; this.buildTerrain(); this.buildCity(); this.buildLogs();
     this.buildGrass(); this.refreshMask();
   }
 
@@ -80,7 +82,7 @@ export class World {
     return out;
   }
   col(cx, cz, w, d, h, y0 = 0) { return this.addCol(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, y0, y0 + h); }
-  block(x0, x1, z0, z1) { for (let i = toCell(x0 + 0.01); i <= toCell(x1 - 0.01); i++) for (let j = toCell(z0 + 0.01); j <= toCell(z1 - 0.01); j++) this.f.blocked.add(key(i, j)); }
+  block(x0, x1, z0, z1, free = false) { for (let i = toCell(x0 + 0.01); i <= toCell(x1 - 0.01); i++) for (let j = toCell(z0 + 0.01); j <= toCell(z1 - 0.01); j++) this.f.blocked[free ? 'delete' : 'add'](key(i, j)); }
   put(geo, mat, cast = true) { const m = geo.mesh(this.mats[mat] || mat, cast); this.scene.add(m); return m; }
 
   // ---------- hall ----------
@@ -179,6 +181,7 @@ export class World {
 
   // ---------- restoration ----------
   setRepair(id, v) { // v: 0 ruined .. 1 restored
+    if (this.annex[id]) return setAnnex(this, id, v);
     const some = (m, n) => { const c = m.geometry.attributes.position.count, one = c / m.geometry.userData.boxes; m.visible = n > 0; m.geometry.setDrawRange(0, Math.round(m.geometry.userData.boxes * n) * one); };
     if (mend[id]) mend[id].value = v;
     if (id === 'roof') {
@@ -192,6 +195,7 @@ export class World {
   }
   // where sparks fly while a job is at v
   repairSpot(id, v) {
+    if (this.annex[id]) return annexSpot(this, id, v);
     const r = Math.random, x = lerp(-HX, HX, v), side = r() < 0.5 ? -1 : 1;
     if (id === 'roof') { const h = ROOF_HOLES[Math.min(4, Math.floor(v * 5))]; return [h[0] + r() * 4, HY - 0.2, h[2] + r() * 4]; }
     if (id === 'windows') return [x, 3.6 + r() * 3.2, side * (HZ - 0.1)];
@@ -242,12 +246,12 @@ export class World {
     this.screenMat = new THREE.MeshBasicMaterial({ map: this.screenTex, color: 0x000000 });
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8), this.screenMat); scr.position.set(18, 1.76, -15.16); this.scene.add(scr);
     const x = cv.getContext('2d'); x.fillStyle = '#04120c'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#7dffbe'; x.font = '18px Consolas, monospace';
-    ['FORSCHUNGSPULT', '--------------', '> PLÄNE: 14', '> BEREIT _'].forEach((t, k) => x.fillText(t, 16, 34 + k * 28)); this.screenTex.needsUpdate = true;
+    ['FORSCHUNGSPULT', '--------------', `> PLÄNE: ${Object.keys(TECHS).length}`, '> BEREIT _'].forEach((t, k) => x.fillText(t, 16, 34 + k * 28)); this.screenTex.needsUpdate = true;
     // blueprint of the hall next to the gate: this is where the restoration starts
     g.box(2.1, 1.35, 0.07, 12, 1.7, 15.94, 0x6b5a3a);
     const bp = document.createElement('canvas'); bp.width = 512; bp.height = 320; const q = bp.getContext('2d'); q.fillStyle = '#1d3f5e'; q.fillRect(0, 0, 512, 320); q.strokeStyle = 'rgba(200,225,240,.18)'; for (let k = 0; k < 512; k += 20) { q.strokeRect(k, -1, 20, 330); q.strokeRect(-1, k, 520, 20); }
     q.strokeStyle = '#d8e8f2'; q.lineWidth = 3; q.strokeRect(56, 130, 400, 120); q.beginPath(); for (let k = 0; k <= 5; k++) { q.moveTo(56 + k * 80, 130); q.lineTo(56 + k * 80, 250); } q.moveTo(56, 205); q.lineTo(456, 205); q.moveTo(40, 130); q.lineTo(472, 130); q.stroke(); q.strokeRect(206, 185, 100, 65); q.strokeRect(80, 60, 20, 70); q.strokeRect(116, 76, 18, 54);
-    q.fillStyle = '#d8e8f2'; q.font = '700 30px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('KERNWERK 9', 170, 50); q.font = '20px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('BAUPLAN HALLE, INSTANDSETZUNG', 110, 290);
+    q.fillStyle = '#d8e8f2'; q.font = '700 30px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('KERNWERK 9', 170, 50); q.font = '20px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('BAUPLAN: INSTANDSETZUNG UND ANBAU', 86, 290);
     const bt = new THREE.CanvasTexture(bp); bt.colorSpace = THREE.SRGBColorSpace; this.boardMat = new THREE.MeshStandardMaterial({ map: bt, emissiveMap: bt, emissive: 0xffffff, emissiveIntensity: 0.03, roughness: 0.9 });
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.18), this.boardMat); board.position.set(12, 1.7, 15.89); board.rotation.y = Math.PI; this.scene.add(board);
     // clutter, all on blocked cells along the walls
@@ -344,7 +348,7 @@ export class World {
     for (let k = 0; k < 3; k++) {
       let v = lerp(grass[k], dirt[k], d); v = lerp(v, rock[k], smooth(0.45, 0.8, slope));
       v = lerp(v, road[k], smooth(5, 3.6, Math.abs(x + Math.sin(z * 0.05) * 1.2)) * smooth(14, 18, z) * (0.6 + n2 * 0.4));
-      if (o) v = lerp(v, { iron_ore: [0.2, 0.115, 0.08], copper_ore: [0.1, 0.25, 0.19], coal: [0.03, 0.03, 0.035], crystal: [0.12, 0.2, 0.26] }[o][k], 0.75);
+      if (o) v = lerp(v, { iron_ore: [0.2, 0.115, 0.08], copper_ore: [0.1, 0.25, 0.19], coal: [0.03, 0.03, 0.035], crystal: [0.12, 0.2, 0.26], quartz: [0.42, 0.37, 0.27] }[o][k], 0.75);
       out[k] = v;
     }
     return out;
@@ -363,7 +367,7 @@ export class World {
     // ore rocks; the hall vein breaks through the floor, so give it a dirt patch
     const r = rng(77), dirt = new Geo(), o = new THREE.Object3D(); this.rocks = new Map();
     const place = (im, n, k, x, y, z, rx, ry, rz, s) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(n, o.matrix); if (!this.rocks.has(k)) this.rocks.set(k, { list: [], wear: 0 }); this.rocks.get(k).list.push({ im, n, m: o.matrix.clone(), big: s > 0.75 }); };
-    for (const ore of ['iron_ore', 'copper_ore', 'coal', 'crystal']) {
+    for (const ore of ['iron_ore', 'copper_ore', 'coal', 'crystal', 'quartz']) {
       const cells = [...this.f.ore].filter(q => q[1] === ore), glow = ore === 'crystal', N = cells.length;
       const kinds = [0, 1, 2].map(v => { const im = new THREE.InstancedMesh(rockGeo(v, this.quality ? 2 : 1), this.mats.ores[ore], N * 3); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; this.scene.add(im); return im; });
       const add = (k, x, z, s, sink) => { const im = kinds[Math.floor(r() * 3)]; if (im.count < N * 3) place(im, im.count++, k, x, s * sink, z, (r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5, s); };
@@ -404,10 +408,11 @@ export class World {
     this.mask = new Uint8Array(128 * 128); this.maskTex = new THREE.DataTexture(this.mask, 128, 128, THREE.RedFormat); this.maskTex.magFilter = THREE.LinearFilter; this.maskTex.needsUpdate = true;
     this.grass = meadow(this.quality, this.field, this.maskTex); if (this.grass) { this.grass.renderOrder = 3; this.scene.add(this.grass); }
   }
-  refreshMask() { // hide grass under buildings, roads and fixed props
+  refreshMask() { if (!this.mask) return; // hide grass under buildings, roads and fixed props
     for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
       const ci = i - 64, cj = j - 64, k = key(ci, cj), hall = ci >= HALL.i0 - 1 && ci <= HALL.i1 + 1 && cj >= HALL.j0 - 1 && cj <= HALL.j1 + 1;
-      this.mask[j * 128 + i] = hall || (cj > 7 && Math.abs(ci + 0.5) < 2) || this.f.ore.has(k) || this.f.grid.has(k) ? 0 : 255;
+      const south = this.south && toWorld(ci) > SOUTH.x0 && toWorld(ci) < SOUTH.x1 && toWorld(cj) > SOUTH.z0 && toWorld(cj) < SOUTH.z1;
+      this.mask[j * 128 + i] = hall || south || (this.f.blocked.has(k) && cj < -7) || (cj > 7 && Math.abs(ci + 0.5) < 2) || this.f.ore.has(k) || this.f.grid.has(k) ? 0 : 255;
     }
     this.maskTex.needsUpdate = true;
     if (this.rocks) for (const [k, c] of this.rocks) { const e = this.f.grid.get(k), hide = !!e; if (c.hide !== hide) { c.hide = hide; this.drawRocks(c); } }
@@ -460,6 +465,7 @@ export class World {
     this.lampMat.emissiveIntensity = this.lit * 3.2 * flick * (1 + 0.5 * (this.bright || 0)); this.signMat.emissiveIntensity = this.lit * 1.6;
     for (const l of this.hallLights) l.intensity = this.lit * flick * lerp(26, 48, night) * [2.4, 1.4, 1][this.quality] * (1 + 0.45 * (this.bright || 0));
     if (this.craneOn && this.lit > 0.5) this.craneT += dt; this.crane.position.x = this.trolley.position.x = -12 + Math.sin(this.craneT * 0.11) * 2.3; this.trolley.position.z = 8 * Math.cos(this.craneT * 0.17);
+    flyDrones(this, t);
     this.boardMat.emissiveIntensity = 0.03 + this.lit * 0.04;
     this.leverOn = lerp(this.leverOn, this.f.gridOn ? 1 : 0, Math.min(1, dt * 7)); this.lever.rotation.z = lerp(0.5, 2.5, this.leverOn);
     this.trafoLamp.color.set(this.f.gridOn ? 0x30ff70 : 0xff2a10);

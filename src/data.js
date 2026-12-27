@@ -8,6 +8,7 @@ export const ITEMS = {
   copper_ore: { name: 'Kupfererz' },
   coal: { name: 'Kohle' },
   crystal: { name: 'Lumenkristall' },
+  quartz: { name: 'Quarzsand' },
   iron_ingot: { name: 'Eisenbarren' },
   copper_ingot: { name: 'Kupferbarren' },
   plate: { name: 'Eisenplatte' },
@@ -15,6 +16,9 @@ export const ITEMS = {
   gear: { name: 'Zahnrad' },
   circuit: { name: 'Schaltkreis' },
   steel: { name: 'Stahl' },
+  glass: { name: 'Glas' },
+  chip: { name: 'Prozessor' },
+  frame: { name: 'Modulrahmen' },
   motor: { name: 'Motor' },
   core_cell: { name: 'Kernzelle' },
 };
@@ -24,6 +28,12 @@ export const RECIPES = {
   furnace: [
     { id: 'iron_ingot', in: { iron_ore: 1 }, out: { iron_ingot: 1 }, time: 2 },
     { id: 'copper_ingot', in: { copper_ore: 1 }, out: { copper_ingot: 1 }, time: 2 },
+    { id: 'glass', in: { quartz: 1 }, out: { glass: 1 }, time: 2, tech: 'glass' },
+  ],
+  arc: [
+    { id: 'iron_ingot', in: { iron_ore: 1 }, out: { iron_ingot: 1 }, time: 0.6 },
+    { id: 'copper_ingot', in: { copper_ore: 1 }, out: { copper_ingot: 1 }, time: 0.6 },
+    { id: 'glass', in: { quartz: 1 }, out: { glass: 1 }, time: 0.6, tech: 'glass' },
   ],
   press: [
     { id: 'plate', in: { iron_ingot: 1 }, out: { plate: 1 }, time: 2 },
@@ -34,6 +44,8 @@ export const RECIPES = {
     { id: 'gear', in: { plate: 2 }, out: { gear: 1 }, time: 2 },
     { id: 'circuit', in: { wire: 2, plate: 1 }, out: { circuit: 1 }, time: 3 },
     { id: 'motor', in: { gear: 2, wire: 2, steel: 1 }, out: { motor: 1 }, time: 4, tech: 'motor' },
+    { id: 'chip', in: { circuit: 1, glass: 1, wire: 2 }, out: { chip: 1 }, time: 4, tech: 'chip' },
+    { id: 'frame', in: { steel: 2, plate: 2 }, out: { frame: 1 }, time: 4, tech: 'frame' },
     { id: 'core_cell', in: { motor: 1, circuit: 2, crystal: 2 }, out: { core_cell: 1 }, time: 6, tech: 'core_cell' },
   ],
 };
@@ -53,10 +65,19 @@ export const BUILDINGS = {
   generator: { name: 'Kohlekraftwerk', cost: { plate: 20, gear: 10 }, power: -50, h: 2.2, tech: 'coal', desc: 'Verbrennt Kohle und liefert 50 kW. Braucht ein Band mit Kohle.' },
   blast: { name: 'Hochofen', cost: { plate: 20, gear: 10, circuit: 5 }, power: 18, h: 4.2, tech: 'steel', desc: 'Macht aus Eisenbarren und Kohle Stahl.' },
   solar: { name: 'Solarfeld', cost: { steel: 4, circuit: 4 }, power: -12, h: 1.3, tech: 'solar', desc: 'Liefert tagsüber bis zu 12 kW, ganz ohne Brennstoff.' },
+  tunnel: { name: 'Bandtunnel', cost: { plate: 6 }, h: 0.75, tech: 'tunnel', desc: 'Führt ein Band unter der Erde weiter. Setz zwei Tunnel in gleicher Richtung hintereinander, mit höchstens 5 Feldern dazwischen.' },
+  sorter: { name: 'Sortierer', cost: { gear: 2, circuit: 2 }, h: 0.6, tech: 'sorter', desc: 'Lässt ein Material geradeaus durch und schickt alles andere nach links und rechts. Öffne ihn, um das Material zu wählen.' },
+  store: { name: 'Pufferlager', cost: { plate: 12, gear: 2 }, h: 2.4, tech: 'store', desc: 'Speichert bis zu 200 Teile und gibt sie am orangen Auslass wieder aufs Band. Braucht keinen Strom.' },
+  arc: { name: 'Lichtbogenofen', cost: { frame: 2, chip: 1, copper_ingot: 10 }, power: 26, h: 3, tech: 'arc', desc: 'Schmilzt über dreimal so schnell wie der Schmelzofen.' },
+  deepdrill: { name: 'Tiefbohrer', cost: { frame: 3, motor: 2 }, power: 20, h: 3.6, tech: 'deepdrill', desc: 'Muss auf einer Erzader stehen. Fördert dreimal so viel wie ein Bohrer: 90 Erz pro Minute.' },
+  wind: { name: 'Windrad', cost: { steel: 8, gear: 6, circuit: 2 }, power: -20, h: 7.5, tech: 'wind', desc: 'Liefert Tag und Nacht rund 20 kW. Braucht freien Himmel und einen Platz im Stromnetz.' },
+  accu: { name: 'Stromspeicher', cost: { steel: 4, copper_ingot: 20, circuit: 4 }, h: 2, tech: 'accu', desc: 'Sammelt überschüssigen Strom und gibt bis zu 40 kW ab, wenn das Netz zu schwach ist.' },
 };
-export const INTAKE = new Set(['furnace', 'press', 'assembler', 'blast']); // take items on every side except the output chute
+export const INTAKE = new Set(['furnace', 'press', 'assembler', 'blast', 'arc', 'store']); // take items on every side except the output chute
 export const SINK = new Set(['generator', 'exporter']); // take items on all four sides, no output
-export const BUILD_ORDER = ['belt', 'drill', 'furnace', 'exporter', 'splitter', 'press', 'cross', 'mast', 'assembler', 'dispenser', 'generator', 'blast', 'solar'];
+export const ONEWAY = new Set(['splitter', 'sorter', 'tunnel']); // take items only at the back, may replace a belt
+export const PASSIVE = new Set(['mast', 'solar', 'wind', 'accu']); // never touch items
+export const BUILD_ORDER = ['belt', 'drill', 'furnace', 'exporter', 'splitter', 'press', 'cross', 'mast', 'assembler', 'dispenser', 'generator', 'blast', 'solar', 'tunnel', 'sorter', 'store', 'arc', 'deepdrill', 'wind', 'accu'];
 
 // x/y: position in the research tree (columns/rows).
 export const TECHS = {
@@ -67,16 +88,42 @@ export const TECHS = {
   assembler: { name: 'Montagetechnik', x: 2, y: 1, time: 10, req: ['outdoor'], cost: { plate: 30, wire: 40 }, desc: 'Montageroboter für Zahnräder und Schaltkreise, dazu die Kernausgabe.' },
   fastbelt: { name: 'Schnelle Bänder', x: 3, y: 0, time: 10, req: ['assembler'], cost: { gear: 25 }, desc: 'Alle Förderbänder laufen fast doppelt so schnell.' },
   coal: { name: 'Kohleförderung', x: 3, y: 1, time: 10, req: ['assembler'], cost: { gear: 20, circuit: 10 }, desc: 'Bohrkopf für Kohle und das Kohlekraftwerk. Die Ader liegt im Südwesten.' },
-  jets: { name: 'Sprungdüsen', x: 3, y: 2, time: 10, req: ['battery', 'assembler'], cost: { gear: 15, circuit: 15 }, desc: 'Leertaste in der Luft halten: Du schwebst nach oben. Kostet Akku.' },
+  jets: { name: 'Sprungdüsen', x: 4, y: 2, time: 10, req: ['battery', 'assembler'], cost: { gear: 15, circuit: 15 }, desc: 'Leertaste in der Luft halten: Du schwebst nach oben. Kostet Akku.' },
   steel: { name: 'Stahlkocherei', x: 4, y: 1, time: 12, req: ['coal'], cost: { coal: 20, gear: 20, circuit: 20 }, desc: 'Der Hochofen macht aus Eisen und Kohle Stahl.' },
-  solar: { name: 'Sonnenstrom', x: 5, y: 0, time: 12, req: ['steel'], cost: { steel: 10, circuit: 20 }, desc: 'Solarfelder für sauberen Strom.' },
-  drill2: { name: 'Stahlbohrköpfe', x: 5, y: 2, time: 12, req: ['steel'], cost: { steel: 20, gear: 20 }, desc: 'Alle Bohrer arbeiten 60 % schneller.' },
+  solar: { name: 'Sonnenstrom', x: 6, y: 5, time: 12, req: ['steel'], cost: { steel: 10, circuit: 20 }, desc: 'Solarfelder für sauberen Strom.' },
+  drill2: { name: 'Stahlbohrköpfe', x: 6, y: 4, time: 12, req: ['steel'], cost: { steel: 20, gear: 20 }, desc: 'Alle Bohrer arbeiten 60 % schneller.' },
   crystal: { name: 'Kristallbohrung', x: 5, y: 1, time: 14, req: ['steel'], cost: { steel: 30, circuit: 20 }, desc: 'Bohrkopf für Lumenkristalle. Sie leuchten nachts im Nordosten.' },
-  motor: { name: 'Antriebe', x: 6, y: 0, time: 14, req: ['steel'], cost: { steel: 20, gear: 30, wire: 30 }, desc: 'Rezept für Motoren im Montageroboter.' },
+  motor: { name: 'Antriebe', x: 6, y: 1, time: 14, req: ['steel'], cost: { steel: 20, gear: 30, wire: 30 }, desc: 'Rezept für Motoren im Montageroboter.' },
   core_cell: { name: 'Kernzelle', x: 7, y: 1, time: 18, req: ['crystal', 'motor'], cost: { crystal: 20, motor: 10, circuit: 30 }, desc: 'Das alte Geheimnis des Werks: Zellen, die eine ganze Stadt erhellen.' },
+  // logistics
+  tunnel: { name: 'Bandtunnel', x: 2, y: 0, time: 8, req: ['splitter'], cost: { plate: 20, wire: 10 }, desc: 'Tunnel führen ein Förderband unter Maschinen und anderen Bändern hindurch.' },
+  sorter: { name: 'Sortiertechnik', x: 4, y: 0, time: 10, req: ['tunnel', 'assembler'], cost: { gear: 10, circuit: 10 }, desc: 'Sortierer trennen gemischte Bänder nach Material.' },
+  store: { name: 'Pufferlager', x: 5, y: 0, time: 10, req: ['sorter'], cost: { gear: 15, plate: 40 }, desc: 'Große Behälter, die Schwankungen in deinen Linien ausgleichen.' },
+  dispense: { name: 'Schnellausgabe', x: 6, y: 0, time: 12, req: ['sorter'], cost: { gear: 20, circuit: 25 }, desc: 'Kernausgaben arbeiten mehr als doppelt so schnell.' },
+  fastbelt2: { name: 'Turbobänder', x: 7, y: 0, time: 16, req: ['fastbelt', 'chip', 'motor'], cost: { chip: 10, motor: 10 }, desc: 'Alle Förderbänder laufen noch einmal fast 50 % schneller.' },
+  // the robot
+  legs: { name: 'Neue Gelenke', x: 3, y: 2, time: 10, req: ['battery', 'assembler'], cost: { gear: 25 }, desc: 'Du läufst und rennst 25 % schneller.' },
+  tool: { name: 'Abbaufräse', x: 5, y: 2, time: 12, req: ['legs', 'steel'], cost: { steel: 10, gear: 15 }, desc: 'Von Hand baust du viermal so viel Erz ab.' },
+  battery2: { name: 'Kristallakku', x: 6, y: 2, time: 14, req: ['battery', 'crystal'], cost: { crystal: 15, circuit: 20 }, desc: 'Dein Akku hält viermal so lange wie am Anfang.' },
+  skin: { name: 'Solarhaut', x: 7, y: 2, time: 14, req: ['battery2', 'glass'], cost: { glass: 15, circuit: 15 }, desc: 'Im Tageslicht lädt sich dein Akku draußen langsam von selbst auf.' },
+  // production
+  glass: { name: 'Glasschmelze', x: 4, y: 3, time: 12, req: ['coal'], cost: { coal: 10, circuit: 10 }, desc: 'Bohrkopf für Quarzsand und das Glasrezept im Schmelzofen. Die Quarzgrube liegt im Nordwesten.' },
+  chip: { name: 'Prozessoren', x: 5, y: 3, time: 14, req: ['glass', 'steel'], cost: { glass: 15, circuit: 20 }, desc: 'Rezept für Prozessoren im Montageroboter.' },
+  arc: { name: 'Lichtbogenofen', x: 6, y: 3, time: 14, req: ['chip', 'frame'], cost: { chip: 5, frame: 5 }, desc: 'Ein Ofen, der über dreimal so schnell schmilzt.' },
+  yield: { name: 'Reinguss', x: 7, y: 3, time: 16, req: ['arc'], cost: { chip: 10, steel: 30 }, desc: 'Alle Öfen holen aus vier Stück Erz fünf Barren heraus.' },
+  overclock: { name: 'Übertaktung', x: 8, y: 3, time: 20, req: ['core_cell', 'chip'], cost: { chip: 20, core_cell: 3 }, desc: 'Alle Maschinen arbeiten 50 % schneller, ohne mehr Strom zu brauchen.' },
+  frame: { name: 'Modulbau', x: 5, y: 4, time: 12, req: ['steel'], cost: { steel: 25, plate: 30 }, desc: 'Rezept für Modulrahmen. Damit kannst du die Fabrik um Südhalle und Kühlturm erweitern.' },
+  deepdrill: { name: 'Tiefbohrung', x: 7, y: 4, time: 16, req: ['drill2', 'frame', 'motor'], cost: { frame: 5, motor: 5 }, desc: 'Der Tiefbohrer fördert dreimal so viel wie ein normaler Bohrer.' },
+  drones: { name: 'Drohnen', x: 8, y: 4, time: 18, req: ['chip', 'frame', 'motor'], cost: { chip: 10, motor: 5, frame: 5 }, desc: 'Schaltet den Drohnenhangar als Erweiterung der Fabrik frei.' },
+  // energy
+  lean: { name: 'Sparschaltung', x: 4, y: 5, time: 10, req: ['coal'], cost: { circuit: 20, wire: 20 }, desc: 'Alle Maschinen brauchen 20 % weniger Strom.' },
+  wind: { name: 'Windkraft', x: 5, y: 5, time: 12, req: ['lean', 'steel'], cost: { steel: 15, gear: 20 }, desc: 'Windräder liefern auch nachts Strom.' },
+  accu: { name: 'Stromspeicher', x: 7, y: 5, time: 14, req: ['solar'], cost: { copper_ingot: 30, circuit: 20 }, desc: 'Speicher fangen auf, was tagsüber übrig bleibt.' },
+  solar2: { name: 'Glasmodule', x: 8, y: 5, time: 16, req: ['solar', 'chip'], cost: { glass: 25, chip: 5 }, desc: 'Solarfelder liefern doppelt so viel, und auf das Hallendach passt ein Solardach.' },
+  resonance: { name: 'Kernresonanz', x: 8, y: 1, time: 20, req: ['core_cell'], cost: { crystal: 30, core_cell: 5 }, desc: 'Der gezündete Kern liefert 500 statt 300 kW.' },
 };
 
-export const ORE_TECH = { iron_ore: null, copper_ore: 'outdoor', coal: 'coal', crystal: 'crystal' };
+export const ORE_TECH = { iron_ore: null, copper_ore: 'outdoor', coal: 'coal', crystal: 'crystal', quartz: 'glass' };
 
 // Ore veins as circles in cell coordinates.
 export const DEPOSITS = [
@@ -85,6 +132,7 @@ export const DEPOSITS = [
   { ore: 'copper_ore', i: -20, j: 2, r: 3.4, name: 'Kupferader' },
   { ore: 'coal', i: -12, j: 20, r: 3.4, name: 'Kohleflöz' },
   { ore: 'crystal', i: 25, j: -17, r: 3.2, name: 'Kristallfeld' },
+  { ore: 'quartz', i: -22, j: -20, r: 3.3, name: 'Quarzgrube' },
 ];
 
 export const START_STOCK = { iron_ingot: 60 };
@@ -99,10 +147,21 @@ export const REPAIRS = {
 };
 export const WIRING_POWER = 20;
 
+// Extensions of the building. Same rules as the repairs, but every one of them changes how the factory works.
+export const EXTENSIONS = {
+  gate: { name: 'Ladebogen am Tor', time: 16, cost: { steel: 10, wire: 40, circuit: 10 }, tech: 'steel', desc: 'Eine zweite Ladestation am Südtor. Durchlaufen genügt, und der Akku füllt sich.', say: 'Ich muss nicht mehr quer durch die Halle, wenn mir schwindlig wird.' },
+  southhall: { name: 'Südhalle', time: 30, cost: { frame: 12, plate: 60, glass: 20 }, tech: 'frame', desc: 'Ein zweites Dach südwestlich vom Tor, 18 mal 14 Meter Baufläche mit eigenem Stromanschluss.', say: 'Mehr Platz. Früher standen hier nur Fahrräder.' },
+  labwing: { name: 'Laborflügel', time: 26, cost: { frame: 6, glass: 30, chip: 10 }, tech: 'chip', desc: 'Ein Anbau hinter dem Forschungspult. Jede Forschung dauert nur noch halb so lange.', say: 'Ein Labor mit Fenstern. Ilse hat sich immer eins gewünscht.' },
+  roofsolar: { name: 'Solardach', time: 24, cost: { steel: 20, glass: 40, chip: 10 }, tech: 'solar2', after: 'roof', desc: 'Solarmodule auf dem ganzen Hallendach. Sie liefern tagsüber bis zu 60 kW.', say: 'Das Dach hält nicht nur dicht. Es arbeitet jetzt mit.' },
+  cooling: { name: 'Kühlturm', time: 28, cost: { steel: 60, frame: 8, motor: 4 }, tech: 'frame', desc: 'Kohlekraftwerke liefern damit 75 statt 50 kW aus derselben Kohle.', say: 'Das ist kein Rauch. Das ist eine Wolke. Wir machen jetzt Wolken.' },
+  hangar: { name: 'Drohnenhangar', time: 28, cost: { frame: 10, motor: 10, chip: 15 }, tech: 'drones', desc: 'Drohnen holen Erz von allen erschlossenen Adern und bringen 60 Stück pro Minute direkt ins Lager.', say: 'Sie summen. Ich habe ihnen Namen gegeben. Sie hören noch nicht darauf.' },
+};
+export const JOBS = { ...REPAIRS, ...EXTENSIONS };
+
 export const GRID_POWER = 60;
 export const CORE_POWER = 300;
 // Dispensers never touch the last RESERVE pieces of these, so the player can always build and research.
-export const RESERVE = { iron_ingot: 40, plate: 40, wire: 40, gear: 40, circuit: 40, steel: 40 };
+export const RESERVE = { iron_ingot: 40, plate: 40, wire: 40, gear: 40, circuit: 40, steel: 40, glass: 20, chip: 10, frame: 10 };
 export const CELLS_NEEDED = 10;
 
 export const LOGS = [
