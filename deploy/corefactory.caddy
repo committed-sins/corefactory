@@ -1,0 +1,4 @@
+cf.highgroup.at {
+	encode gzip
+	reverse_proxy corefactory:8080
+}

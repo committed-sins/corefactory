@@ -1,0 +1,30 @@
+# CoreFactory on the server. Lives in /opt/highgroup/corefactory next to update.sh.
+# COREFACTORY_TAG pins a version (e.g. for a rollback); default follows the newest release.
+name: corefactory
+
+services:
+  corefactory:
+    image: ${COREFACTORY_IMAGE:-ghcr.io/highgroup-at/corefactory:${COREFACTORY_TAG:-latest}}
+    container_name: corefactory
+    restart: unless-stopped
+    # no host port: only the reverse proxy in the network "highgroup" reaches corefactory:8080
+    cpus: "0.5"
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 50
+    cpu_shares: 512        # under load other containers (default 1024) get priority
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [highgroup]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+networks:
+  highgroup:
+    name: highgroup
+    external: true         # shared with the reverse proxy: docker network create highgroup

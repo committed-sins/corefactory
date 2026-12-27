@@ -52,6 +52,10 @@ Das Ergebnis nennt die Spielzeit je Forschung oder die Stelle, an der es hängt.
 
 `(await import('/tools/extras.js')).run()` prüft alles außerhalb der Geschichte: jede Forschung, die neuen Maschinen, Strom, Erweiterungen und das Speichern. `failed` muss leer sein. Es räumt dabei das laufende Werk ab, also nur mit einem Testspielstand benutzen.
 
+## Veröffentlichen
+
+Ein GitHub-Release `vX.Y.Z` baut das Container-Image, der Server holt es sich selbst. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md). Neue Dateien oder Ordner, die der Browser braucht, müssen auch ins `Dockerfile`.
+
 ## Spielstände übernehmen
 
 Der Spielstand liegt im Browser unter `corefactory-save-v1`. Auf eine andere Adresse kommt er so:
