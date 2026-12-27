@@ -25,7 +25,8 @@ Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Ste
 | `src/player.js` | Bewegung, Akku, Roboterarm |
 | `src/main.js` | Spielablauf, Bauen, Benutzen, Zwischensequenzen, Licht und Tageszeit |
 | `src/hud.js`, `src/style.css`, `index.html` | Anzeige und Menüs |
-| `src/input.js`, `src/audio.js` | Eingabe, erzeugte Geräusche und Musik |
+| `src/input.js`, `src/audio.js` | Eingabe, erzeugte Geräusche |
+| `src/music.js`, `music/` | Musikauswahl nach Tageszeit und Handlung, freie Aufnahmen (CC0) mit [Quellen](music/CREDITS.md) |
 
 ## Regeln der Simulation
 

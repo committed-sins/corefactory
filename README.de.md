@@ -31,7 +31,7 @@ python tools/serve.py --open
 
 Läuft mit Maus und Tastatur oder am Handy im Querformat: links laufen, rechts umschauen, der große Knopf macht immer das, was gerade passt. Wie das Spiel innen aufgebaut ist: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Alles im Spiel erzeugt das Programm beim Laden selbst: Modelle, Texturen, Himmel und Geräusche. Gebaut mit [Three.js](https://threejs.org), ohne Game-Engine.
+Alles im Spiel erzeugt das Programm beim Laden selbst: Modelle, Texturen, Himmel und Geräusche. Nur die Musik sind Aufnahmen: [freie Stücke (CC0)](music/CREDITS.md) von MintoDog, Tsorthan Grove und The Cynic Project. Gebaut mit [Three.js](https://threejs.org), ohne Game-Engine.
 
 ## Wünsche und Fehler
 

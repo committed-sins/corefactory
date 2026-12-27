@@ -86,7 +86,7 @@ class Game {
   }
 
   // ---------- settings, size, saving ----------
-  applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.music = !!+this.prefs.music; this.input.sens = +this.prefs.sens; }
+  applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.setMusic(+this.prefs.music); this.input.sens = +this.prefs.sens; }
   setting(k, v) { this.prefs[k] = +v; write(PREFS, this.prefs); this.applyPrefs(); }
   resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; this.renderer.setPixelRatio(this.maxRatio * this.scale); this.renderer.setSize(w, h, false); this.post?.size(w * this.maxRatio * this.scale, h * this.maxRatio * this.scale); this.cam.aspect = this.arm.cam.aspect = w / h; this.cam.fov = w < h ? 86 : 72; this.cam.updateProjectionMatrix(); this.arm.cam.updateProjectionMatrix(); this.particles.m.material.uniforms.scale.value = h * this.maxRatio * this.scale * 0.7; }
   adapt(dt) { // lower the resolution when frames take too long, raise it again when there is room
@@ -288,7 +288,7 @@ class Game {
     this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0 && this.state !== 'menu') { this.hudT = 0.1; this.hud.update(); }
     if (this.state === 'play') this.waypoint();
     let near = 0; for (const e of f.list) if (e.active && BUILDINGS[e.type].power) near += 1 / (1 + ((e.x - this.cam.position.x) ** 2 + (e.z - this.cam.position.z) ** 2) / 40);
-    this.audio.update(dt, { rain: this.storm, inside: this.inside, machines: near * 0.6 + (f.coreOn && this.inside ? 0.2 : 0), jet: p.jet && this.state === 'play', calm: !!this.flags.charged });
+    this.audio.update(dt, { rain: this.storm, inside: this.inside, machines: near * 0.6 + (f.coreOn && this.inside ? 0.2 : 0), jet: p.jet && this.state === 'play', storm: this.storm, charged: !!this.flags.charged, hour: this.hour, menu: this.state === 'menu', finale: this.cine?.id === 'outro', done: !!this.flags.done });
   }
 
   showPrompt() {
