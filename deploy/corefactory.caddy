@@ -1,4 +1,9 @@
-cf.highgroup.at {
+corefactory.highgroup.at {
 	encode gzip
 	reverse_proxy corefactory:8080
+}
+
+# Short address. Saves are stored in the browser per address, so the game itself runs on one address only.
+cf.highgroup.at {
+	redir https://corefactory.highgroup.at{uri}
 }
