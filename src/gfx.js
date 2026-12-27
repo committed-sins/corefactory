@@ -1,4 +1,4 @@
-// Procedural textures, geometry builder, sky, rain and particles.
+// Noise, geometry builder, sky, rain and particles.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -16,7 +16,7 @@ export function rng(seed) {
 }
 
 // ---------- tileable noise ----------
-function hash(x, y, s) {
+export function hash(x, y, s) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -36,85 +36,33 @@ export function fbm(u, v, freq = 4, oct = 4, seed = 1) {
   return sum / norm;
 }
 
-// fn(u, v, out) writes [height, r, g, b, roughness]; colours are sRGB 0..255.
-function surface(size, bump, fn) {
-  const col = new Uint8ClampedArray(size * size * 4), rough = new Uint8ClampedArray(size * size * 4);
-  const nrm = new Uint8ClampedArray(size * size * 4), hgt = new Float32Array(size * size), o = [0, 0, 0, 0, 0];
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const k = y * size + x, p = k * 4;
-    fn(x / size, y / size, o);
-    hgt[k] = o[0]; col[p] = o[1]; col[p + 1] = o[2]; col[p + 2] = o[3]; col[p + 3] = 255;
-    rough[p] = 255; rough[p + 1] = o[4] * 255; rough[p + 2] = 255; rough[p + 3] = 255;
-  }
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const p = (y * size + x) * 4;
-    const dx = (hgt[y * size + ((x + 1) % size)] - hgt[y * size + ((x + size - 1) % size)]) * bump;
-    const dy = (hgt[((y + 1) % size) * size + x] - hgt[((y + size - 1) % size) * size + x]) * bump;
-    const l = 1 / Math.hypot(dx, dy, 1);
-    nrm[p] = (-dx * l * 0.5 + 0.5) * 255; nrm[p + 1] = (-dy * l * 0.5 + 0.5) * 255; nrm[p + 2] = (l * 0.5 + 0.5) * 255; nrm[p + 3] = 255;
-  }
-  const tex = (data, srgb) => {
-    const t = new THREE.DataTexture(data, size, size);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-    return t;
-  };
-  return { map: tex(col, true), normalMap: tex(nrm), roughnessMap: tex(rough) };
-}
-
-// UVs are in metres / 4, so one texture repeat covers 4 m.
-export function makeMaterials() {
-  const std = (s, extra = {}) => new THREE.MeshStandardMaterial({ ...s, roughness: 1, metalness: 0, vertexColors: true, ...extra });
-  const concrete = surface(512, 2.6, (u, v, o) => {
-    const n = fbm(u, v, 6, 5, 11), stain = fbm(u, v, 3, 3, 40), fine = fbm(u, v, 128, 2, 5);
-    const crack = Math.abs(fbm(u, v, 3, 5, 77) - 0.5) < 0.0035 && fbm(u, v, 4, 2, 19) > 0.5 ? 1 : 0;
-    const seam = (u % 0.5 < 0.005 || v % 0.5 < 0.005) ? 1 : 0;
-    const c = 104 + n * 48 + fine * 24 - stain * 60 - crack * 38 - seam * 50;
-    o[0] = n * 0.3 + fine * 0.25 - crack - seam; o[1] = c * 1.02; o[2] = c * 0.99; o[3] = c * 0.93; o[4] = 0.55 + stain * 0.5;
-  });
-  const brick = surface(512, 3, (u, v, o) => {
-    const rows = 16, cols = 8, r = Math.floor(v * rows), uu = u * cols + (r % 2) * 0.5, c = Math.floor(uu) % cols;
-    const fx = uu - Math.floor(uu), fy = v * rows - r, mortar = fx < 0.05 || fy < 0.11 ? 1 : 0;
-    const t = hash(c, r, 9), n = fbm(u, v, 16, 4, 3), dirt = fbm(u, v, 3, 4, 21);
-    const k = (0.72 + t * 0.35 + n * 0.25) * (0.62 + dirt * 0.6);
-    o[0] = mortar ? 0 : 0.8 + n * 0.3;
-    if (mortar) { const m = 95 + n * 40; o[1] = m; o[2] = m * 0.95; o[3] = m * 0.87; } else { o[1] = 128 * k; o[2] = 76 * k; o[3] = 61 * k; }
-    o[4] = 0.93;
-  });
-  const sheet = surface(512, 4, (u, v, o) => { // corrugated sheet, ribs along v
-    const rib = Math.sin(u * Math.PI * 2 * 14) * 0.5 + 0.5, rust = smooth(0.48, 0.68, fbm(u, v, 5, 5, 31) + (fbm(u, 0.3, 24, 2, 8) - 0.5) * 0.25);
-    const n = fbm(u, v, 24, 3, 2), seam = v % 0.5 < 0.008 ? 1 : 0;
-    o[0] = rib * 1.2 + rust * n * 0.3 - seam;
-    const g = 128 + n * 26 - seam * 60;
-    o[1] = lerp(g * 0.9, 92 + n * 44, rust); o[2] = lerp(g * 0.97, 58 + n * 26, rust); o[3] = lerp(g, 40 + n * 16, rust); o[4] = lerp(0.5, 0.95, rust);
-  });
-  const painted = surface(512, 1.6, (u, v, o) => { // neutral wear layer, tinted by vertex colour
-    const n = fbm(u, v, 12, 4, 51), grime = fbm(u, v, 4, 4, 66), rust = smooth(0.62, 0.72, fbm(u, v, 9, 5, 71)), fine = fbm(u, v, 80, 1, 4);
-    const c = 188 + n * 46 - grime * 52 + fine * 14;
-    o[0] = n * 0.3 - rust * 0.6 + fine * 0.12; o[1] = lerp(c, 150, rust); o[2] = lerp(c, 92, rust); o[3] = lerp(c, 60, rust); o[4] = lerp(0.42 + grime * 0.25, 0.95, rust);
-  });
-  const ground = surface(512, 5, (u, v, o) => {
-    const n = fbm(u, v, 8, 5, 91), f = fbm(u, v, 48, 3, 14), c = 118 + n * 90 + f * 60;
-    o[0] = n + f * 0.7; o[1] = c; o[2] = c; o[3] = c * 0.96; o[4] = 0.96;
-  });
-  const stone = surface(256, 7, (u, v, o) => { const n = fbm(u, v, 6, 5, 61), f = fbm(u, v, 32, 3, 62), c = 150 + n * 90 + f * 40; o[0] = n * 0.9 + f * 0.5; o[1] = o[2] = o[3] = c; o[4] = 0.72 + f * 0.25; });
-  // host rock with ore veins: [rock colour, ore colour, ore roughness, metalness, how much ore]
-  const veins = ([hr, hg, hb], [r, g, b], ro, metalness, much) => std(surface(256, 6, (u, v, o) => {
-    const n = fbm(u, v, 6, 5, 61), f = fbm(u, v, 32, 3, 62), warp = fbm(u, v, 3, 4, 90), line = Math.abs(fbm(u, v, 4, 4, 33) - 0.5) + (f - 0.5) * 0.05;
-    const ore = Math.max(smooth(0.075 * much, 0.03 * much, line), smooth(0.66 - much * 0.06, 0.72 - much * 0.06, warp)), k = 0.55 + n * 0.6 + f * 0.3, q = 0.6 + f * 0.85;
-    o[0] = n * 0.9 + f * 0.5 - ore * 0.12; o[1] = lerp(hr * k, r * q, ore); o[2] = lerp(hg * k, g * q, ore); o[3] = lerp(hb * k, b * q, ore); o[4] = lerp(0.92, ro, ore);
-  }), { metalness });
-  return {
-    ores: { iron_ore: veins([112, 100, 94], [118, 70, 50], 0.6, 0.12, 0.95), copper_ore: veins([118, 112, 102], [62, 138, 110], 0.55, 0.1, 1), coal: veins([62, 60, 59], [26, 27, 31], 0.28, 0.05, 1.9), crystal: veins([98, 106, 118], [92, 168, 214], 0.2, 0.05, 0.7) },
-    rock: std(stone), concrete: std(concrete), brick: std(brick), sheet: std(sheet, { metalness: 0.35, side: THREE.DoubleSide }),
-    painted: std(painted, { metalness: 0.45 }), ground: std(ground),
-    glass: new THREE.MeshStandardMaterial({ color: 0x9fb8b4, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }),
-  };
-}
-
 // ---------- geometry builder: many coloured primitives -> one buffer ----------
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), C = new THREE.Color();
+// `rim` holds [a, b, half a, half b] per face, so the shader knows the distance to the nearest edge in metres.
+function boxGeo(w, h, d) {
+  const H = [w / 2, h / 2, d / 2], m = Math.min(w, h, d), c = Geo.fine && m >= 0.05 ? Math.min(0.018, m * 0.18) : 0, P = [], N = [], R = [];
+  const vert = (a, s) => { for (let i = 0; i < 3; i++) { P.push(s[i] * (H[i] - (i === a ? 0 : c))); N.push(i === a ? s[i] : 0); } };
+  const tri = (list, face) => { // list of [axis, signs]; flip when it would face inwards
+    const q = list.map(([a, s]) => s.map((v, i) => v * (H[i] - (i === a ? 0 : c)))), u = q[1].map((v, i) => v - q[0][i]), v = q[2].map((x, i) => x - q[0][i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], mid = list[0][1].map((_, i) => list.reduce((t, e) => t + e[1][i] * (face === undefined || i === face ? 1 : 0), 0));
+    if (n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2] < 0) list = [list[0], list[2], list[1]];
+    for (const [a, s] of list) { vert(a, s); if (face === undefined) R.push(1, 0, 1, 1); else { const i = (face + 1) % 3, j = (face + 2) % 3; R.push(s[i] * H[i], s[j] * H[j], H[i], H[j]); } }
+  };
+  const S = [-1, 1], sg = (a, x, b, y, e, z) => { const s = [0, 0, 0]; s[a] = x; s[b] = y; s[e] = z; return s; };
+  for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, e = (a + 2) % 3;
+    for (const x of S) { const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([y, z]) => [a, sg(a, x, b, y, e, z)]); tri([q[0], q[1], q[2]], a); tri([q[0], q[2], q[3]], a); }
+    if (c) for (const x of S) for (const y of S) { const q = [[a, sg(a, x, b, y, e, -1)], [a, sg(a, x, b, y, e, 1)], [b, sg(a, x, b, y, e, 1)], [b, sg(a, x, b, y, e, -1)]]; tri([q[0], q[1], q[2]]); tri([q[0], q[2], q[3]]); }
+  }
+  if (c) for (const x of S) for (const y of S) for (const z of S) tri([0, 1, 2].map(a => [a, [x, y, z]]));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('rim', new THREE.Float32BufferAttribute(R, 4));
+  return g;
+}
+function cylGeo(rt, rb, h, seg) {
+  const g = new THREE.CylinderGeometry(rt, rb, h, seg).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, R = new Float32Array(p.count * 4);
+  if (h > 0.05) for (let k = 0; k < p.count; k++) if (Math.abs(n.getY(k)) < 0.95) R.set([0, p.getY(k), 9, h / 2], k * 4);
+  g.setAttribute('rim', new THREE.BufferAttribute(R, 4)); return g;
+}
 export class Geo {
+  static fine = true; // bevelled edges and rounder cylinders, off on the simple graphics level
   constructor() { this.parts = []; }
   add(g, x, y, z, color = 0xffffff, rx = 0, ry = 0, rz = 0) {
     if (g.index) g = g.toNonIndexed();
@@ -125,12 +73,14 @@ export class Geo {
     for (let i = 0; i < n; i++) { col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b; }
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', g.attributes.position); out.setAttribute('normal', g.attributes.normal);
-    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.setAttribute('rim', g.attributes.rim || new THREE.BufferAttribute(new Float32Array(n * 4), 4));
     this.parts.push(out);
     return this;
   }
-  box(w, h, d, x, y, z, color, rx, ry, rz) { return this.add(new THREE.BoxGeometry(w, h, d), x, y, z, color, rx, ry, rz); }
-  cyl(rt, rb, h, x, y, z, color, seg = 14, rx = 0, rz = 0) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg), x, y, z, color, rx, 0, rz); }
+  box(w, h, d, x, y, z, color, rx, ry, rz) { return this.add(boxGeo(w, h, d), x, y, z, color, rx, ry, rz); }
+  cyl(rt, rb, h, x, y, z, color, seg = 14, rx = 0, rz = 0) { return this.add(cylGeo(rt, rb, h, Geo.fine && Math.max(rt, rb) > 0.06 ? Math.round(seg * 1.7) : seg), x, y, z, color, rx, 0, rz); }
+  bolts(list, r = 0.022, color = 0x7d817c) { for (const [x, y, z, axis] of list) this.add(new THREE.CylinderGeometry(r, r * 1.1, r * 0.9, 6), x, y, z, color, axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0); return this; }
+  tube(pts, r, color, seg = 7) { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))); return this.add(new THREE.TubeGeometry(c, pts.length * (Geo.fine ? 6 : 3), r, seg), 0, 0, 0, color); }
   build() {
     const g = mergeGeometries(this.parts), p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) {
@@ -138,7 +88,7 @@ export class Geo {
       const [a, b] = ay > ax && ay > az ? [p.getX(i), p.getZ(i)] : ax > az ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)];
       uv[i * 2] = a / 4; uv[i * 2 + 1] = b / 4;
     }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.userData.boxes = this.parts.length;
     return g;
   }
   mesh(mat, cast = true) { const m = new THREE.Mesh(this.build(), mat); m.castShadow = cast; m.receiveShadow = true; return m; }
@@ -160,8 +110,8 @@ export class Sky {
       horizon: { value: new THREE.Color() }, zenith: { value: new THREE.Color() }, night: { value: 1 }, storm: { value: 1 }, flash: { value: 0 }, time: { value: 0 },
     };
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: this.u,
-      vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }',
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.u,
+      vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position.z=gl_Position.w*.999999; }',
       fragmentShader: `
         varying vec3 d; uniform vec3 sunDir,moonDir,horizon,zenith; uniform float night,storm,flash,time;
         float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -186,7 +136,7 @@ export class Sky {
           #include <colorspace_fragment>
         }`,
     }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = -10;
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; // drawn last, only where nothing else is
     scene.add(this.mesh);
   }
 }
@@ -208,7 +158,7 @@ export function makeRain(hall, holes) {
         if(abs(q.x)<hall.x&&abs(q.y)<hall.y&&p.y<10.4){ float ok=0.; for(int i=0;i<H;i++){vec4 b=holes[i]; if(q.x>b.x&&q.x<b.y&&q.y>b.z&&q.y<b.w)ok=1.;} if(ok<.5)p=vec3(0.,-999.,0.);}
         if(p.y<0.)p=vec3(0.,-999.,0.);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-    fragmentShader: 'varying float a; uniform float amount,light; void main(){ gl_FragColor=vec4(vec3(.62,.72,.85)*light*2.,a*amount*.4); }',
+    fragmentShader: 'varying float a; uniform float amount,light; void main(){ gl_FragColor=vec4(vec3(.34,.47,.68)*light*1.5,a*amount*.34);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }));
   m.frustumCulled = false; m.userData.u = u;
   return m;

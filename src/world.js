@@ -1,14 +1,18 @@
 // Static world: factory hall, yard, hills, city on the horizon. Also owns colliders and ground height.
 import * as THREE from 'three';
 import { Geo, clamp, lerp, smooth, rng, fbm, glowTexture } from './gfx.js';
-import { HALL, FLAT, key, toWorld, toCell } from './factory.js';
-import { LOGS } from './data.js';
+import { firs, meadow } from './plants.js';
+import { HALL, FLAT, SOUTH, key, toWorld, toCell } from './factory.js';
+import { LOGS, TECHS } from './data.js';
+import { buildAnnexes, setAnnex, annexSpot, flyDrones } from './annex.js';
+import { ORE_TECH } from './data.js';
+import { mend, weather } from './materials.js';
 
 const HX = 24, HZ = 16, HY = 10.2;
 export const ROOF_HOLES = [[-20, -16, -16, -12], [-12, -8, 0, 4], [8, 12, 4, 8], [12, 16, 4, 8], [0, 4, -4, 0]]; // x0,x1,z0,z1
 export const SPOTS = {
   dock: new THREE.Vector3(-19, 1.3, -13), fuse: new THREE.Vector3(-22.9, 1.35, -5), trafo: new THREE.Vector3(29.9, 1.4, -5),
-  lever: new THREE.Vector3(23.5, 1.5, -5), core: new THREE.Vector3(1, 1.6, -9), lab: new THREE.Vector3(18, 1.4, -15),
+  lever: new THREE.Vector3(23.5, 1.5, -5), core: new THREE.Vector3(1, 1.6, -9), lab: new THREE.Vector3(18, 1.4, -15), board: new THREE.Vector3(12, 1.7, 15.8),
 };
 export const insideHall = (x, z, m = 0) => Math.abs(x) < HX + m && Math.abs(z) < HZ + m;
 
@@ -23,7 +27,7 @@ export function height(x, z) {
 
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
 // A lump of grey host rock with ore running through it in bands.
-export const ORE_LOOK = { iron_ore: [0x6b5a52, 0x96563a], copper_ore: [0x6a665c, 0x3f8a6e], coal: [0x2b2a2a, 0x121316], crystal: [0x59626e, 0x3c79a8] };
+export const ORE_LOOK = { iron_ore: [0x6b5a52, 0x96563a], copper_ore: [0x6a665c, 0x3f8a6e], coal: [0x2b2a2a, 0x121316], crystal: [0x59626e, 0x3c79a8], quartz: [0x968c7a, 0xe0d4b8] };
 export function rockGeo(variant, detail) {
   const g = new THREE.IcosahedronGeometry(0.5, detail), p = g.attributes.position, col = [], uv = [], s = variant * 3.7 + 1;
   const wave = (x, y, z) => Math.sin(x * 5.1 + s) * Math.sin(y * 6.3 + s * 2) * Math.sin(z * 4.7 + s * 3) + 0.5 * Math.sin(x * 11 + z * 9 + s) * Math.sin(y * 12 - s);
@@ -37,6 +41,9 @@ export function rockGeo(variant, detail) {
     for (let q = k; q < k + 3; q++) { const [u, v] = ay > ax && ay > az ? [p.getX(q), p.getZ(q)] : ax > az ? [p.getZ(q), p.getY(q)] : [p.getX(q), p.getY(q)]; col.push(j, j, j); uv.push(u * 0.8 + s * 0.3, v * 0.8 + s * 0.7); }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  const sum = new Map(), nn = g.attributes.normal, id = k => `${p.getX(k).toFixed(3)},${p.getY(k).toFixed(3)},${p.getZ(k).toFixed(3)}`; // blend flat and smooth normals: worn but still angular
+  for (let k = 0; k < p.count; k++) { const t = sum.get(id(k)) || sum.set(id(k), new THREE.Vector3()).get(id(k)); t.x += nn.getX(k); t.y += nn.getY(k); t.z += nn.getZ(k); }
+  for (let k = 0; k < p.count; k++) { const t = sum.get(id(k)), l = t.length() || 1; A.set(nn.getX(k) * 0.45 + t.x / l * 0.55, nn.getY(k) * 0.45 + t.y / l * 0.55, nn.getZ(k) * 0.45 + t.z / l * 0.55).normalize(); nn.setXYZ(k, A.x, A.y, A.z); }
   return g;
 }
 function gemGeo() { // cluster of six-sided crystals
@@ -53,7 +60,7 @@ export class World {
     this.hash = new Map(); this.cols = new Set(); this.animated = [];
     this.lit = 0; // 0 dark .. 1 hall lights on
     this.coreGlow = 0; this.city = 0;
-    this.buildHall(); this.buildInterior(); this.buildYard(); this.buildTerrain(); this.buildCity(); this.buildLogs();
+    this.buildHall(); this.buildInterior(); this.buildYard(); buildAnnexes(this); for (const d of this.drones) d.need = ORE_TECH[d.ore]; this.buildTerrain(); this.buildCity(); this.buildLogs();
     this.buildGrass(); this.refreshMask();
   }
 
@@ -66,6 +73,7 @@ export class World {
     }
     return c;
   }
+  lid(x, z) { return this.addCol(x, x + 4, z, z + 4, HY - 0.05, HY + 0.05); } // one roof tile
   delCol(c) { this.cols.delete(c); for (const s of this.hash.values()) s.delete(c); }
   near(x, z, r = 1) {
     const out = new Set();
@@ -75,12 +83,13 @@ export class World {
     return out;
   }
   col(cx, cz, w, d, h, y0 = 0) { return this.addCol(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, y0, y0 + h); }
-  block(x0, x1, z0, z1) { for (let i = toCell(x0 + 0.01); i <= toCell(x1 - 0.01); i++) for (let j = toCell(z0 + 0.01); j <= toCell(z1 - 0.01); j++) this.f.blocked.add(key(i, j)); }
+  block(x0, x1, z0, z1, free = false) { for (let i = toCell(x0 + 0.01); i <= toCell(x1 - 0.01); i++) for (let j = toCell(z0 + 0.01); j <= toCell(z1 - 0.01); j++) this.f.blocked[free ? 'delete' : 'add'](key(i, j)); }
   put(geo, mat, cast = true) { const m = geo.mesh(this.mats[mat] || mat, cast); this.scene.add(m); return m; }
 
   // ---------- hall ----------
   buildHall() {
-    const brick = new Geo(), sheet = new Geo(), steel = new Geo(), glass = new Geo(), floor = new Geo(), r = rng(4);
+    const brick = new Geo(), sheet = new Geo(), steel = new Geo(), glass = new Geo(), floor = new Geo(), panes = new Geo(), skylights = new Geo(), r = rng(4);
+    this.patches = []; // roof holes: the hanging scraps and the new tile that replaces them
     const RUST = 0x7a4a34, STEEL = 0x55605f, WALL = 0xd8cfc4;
     floor.box(HX * 2 + 0.8, 0.3, HZ * 2 + 0.8, 0, -0.13, 0, 0xb9b4aa);
     // walls: openings are [from, to, height] along the wall axis
@@ -102,11 +111,11 @@ export class World {
         for (const y of [3.4, 4.6, 5.8, 6.95]) put(steel, 2, 0.07, m, y, STEEL, 0.1);
         for (const q of [0, 1]) {
           put(steel, 0.07, 3.6, a + q, 5.2, STEEL, 0.1);
-          for (const y of [4, 5.2, 6.4]) if (r() < 0.62) put(glass, 0.92, 1.12, a + q + 0.5, y, 0xffffff, 0.02);
+          for (const y of [4, 5.2, 6.4]) put(r() < 0.62 ? glass : panes, 0.92, 1.12, a + q + 0.5, y, 0xffffff, 0.02);
         }
       }
       close(half);
-      for (const o of opens) for (const e of [o[0], o[1]]) put(steel, 0.35, o[2], e, o[2] / 2, 0xd05c1e, 0.65);
+      for (const o of opens) for (const e of [o[0], o[1]]) put(steel, 0.35, o[2], e, o[2] / 2, 0xb8521f, 0.65);
       for (let a = -half; a <= half; a += 8) if (!opens.some(q => a > q[0] && a < q[1])) put(steel, 0.4, HY, a, HY / 2, RUST, 0.75);
     };
     wall(true, HZ + 0.2, HX, [[-6, 6, 6]]);
@@ -115,12 +124,15 @@ export class World {
     wall(false, -HX - 0.2, HZ, [[2, 6, 4.6]]);
     // roof tiles with holes and skylight strips
     for (let x = -HX; x < HX; x += 4) for (let z = -HZ; z < HZ; z += 4) {
-      if (ROOF_HOLES.some(h => h[0] === x && h[2] === z)) {
-        for (let k = 0; k < 3; k++) sheet.box(0.9 + r(), 0.05, 0.8 + r(), x + 0.4 + r() * 0.5 + (k % 2) * 2.6, HY - 0.25, z + 0.5 + r() * 3, 0xffffff, 0.5 - r(), r(), 0.5 - r());
+      const hole = ROOF_HOLES.findIndex(h => h[0] === x && h[2] === z);
+      if (hole >= 0) {
+        const scrap = new Geo(); for (let k = 0; k < 3; k++) scrap.box(0.9 + r(), 0.05, 0.8 + r(), x + 0.4 + r() * 0.5 + (k % 2) * 2.6, HY - 0.25, z + 0.5 + r() * 3, 0xffffff, 0.5 - r(), r(), 0.5 - r());
+        const tile = this.put(new Geo().box(4, 0.1, 4, x + 2, HY, z + 2, 0xffffff), 'hallSheet'); tile.visible = false; this.patches[hole] = { scrap: this.put(scrap, 'hallSheet'), tile };
         continue;
       }
+      this.lid(x, z); // skylights are shut too, only the holes let the robot through
       if (z === -8 || z === 4) {
-        for (let q = 0; q < 4; q++) { steel.box(0.06, 0.1, 4, x + q, HY, z + 2, STEEL); if (r() < 0.75) glass.box(0.94, 0.02, 4, x + q + 0.5, HY, z + 2, 0xffffff); }
+        for (let q = 0; q < 4; q++) { steel.box(0.06, 0.1, 4, x + q, HY, z + 2, STEEL); (r() < 0.75 ? glass : skylights).box(0.94, 0.02, 4, x + q + 0.5, HY, z + 2, 0xffffff); }
         steel.box(4, 0.1, 0.08, x + 2, HY, z, STEEL); steel.box(4, 0.1, 0.08, x + 2, HY, z + 4, STEEL);
       } else sheet.box(4, 0.1, 4, x + 2, HY, z + 2, 0xffffff);
     }
@@ -128,7 +140,7 @@ export class World {
     const cols = [];
     for (const x of [-16, -8, 0, 8, 16]) {
       for (const z of [-6, 6]) if (!(x === 0 && z === -6)) cols.push([x, z]);
-      steel.box(0.25, 0.25, HZ * 2, x, 9.95, 0, RUST); steel.box(0.2, 0.2, HZ * 2, x, 8.7, 0, RUST);
+      steel.box(0.25, 0.25, HZ * 2, x, 9.95, 0, RUST); steel.box(0.2, 0.2, HZ * 2, x, 8.7, 0, RUST); this.addCol(x - 0.12, x + 0.12, -HZ, HZ, 8.6, 10.07);
       for (let z = -HZ; z < HZ; z += 2) steel.box(0.09, 1.75, 0.09, x, 9.3, z + 1, RUST, (z / 2) % 2 ? 0.95 : -0.95);
     }
     for (const [x, z] of cols) {
@@ -138,17 +150,20 @@ export class World {
     }
     for (const z of [-HZ + 0.4, HZ - 0.4]) steel.box(HX * 2, 0.4, 0.3, 0, 7.4, z, STEEL);
     // gantry crane and hanging hook
-    steel.box(0.7, 0.8, HZ * 2 - 0.8, -12, 7.9, 0, 0xd05c1e); steel.box(1.6, 0.7, 1.6, -12, 7.4, 8, 0x3b4346); steel.cyl(0.03, 0.03, 3, -12, 5.6, 8, 0x222222, 6); steel.box(0.35, 0.5, 0.25, -12, 4, 8, 0xd05c1e);
+    this.crane = this.put(new Geo().box(0.7, 0.8, HZ * 2 - 0.8, 0, 7.9, 0, 0xb8521f), 'hallSteel');
+    this.trolley = this.put(new Geo().box(1.6, 0.7, 1.6, 0, 7.4, 0, 0x3b4346).cyl(0.03, 0.03, 3, 0, 5.6, 0, 0x222222, 6).box(0.35, 0.5, 0.25, 0, 4, 0, 0xb8521f), 'hallSteel'); this.craneT = 0;
     // pipes along the north wall
     for (const [y, rad, c] of [[6.6, 0.22, 0x8a4c33], [6.05, 0.14, 0x4f6a63], [5.7, 0.1, 0x8b8578]]) steel.cyl(rad, rad, HX * 2 - 1, 0, y, -HZ + 0.5, c, 10, 0, Math.PI / 2);
     // lightning rod above the dock
     steel.cyl(0.05, 0.09, 6, -20.4, HY + 3, -15.4, 0x9a8f7c, 8); steel.cyl(0.04, 0.04, 8.4, -20.4, 6, -15.4, 0xb4632c, 6);
-    this.put(floor, 'concrete', false); this.put(brick, 'brick'); this.put(sheet, 'sheet'); this.put(steel, 'painted'); this.put(glass, 'glass', false);
+    this.put(floor, 'concrete', false).renderOrder = 2; // big surfaces late: what stands in front saves their pixels
+    this.put(brick, 'hallBrick'); this.put(sheet, 'hallSheet'); this.put(steel, 'hallSteel'); this.put(glass, 'glass', false);
+    this.newPanes = [panes, skylights].map(g => { const m = this.put(g, 'glass', false); m.visible = false; return m; });
     // painted markings
     const mark = new Geo();
     for (const s of [-1, 1]) { mark.box(0.12, 0.004, 30, s * 6.2, 0.024, 1, 0xd0a030); }
     for (let k = 0; k < 24; k++) mark.box(0.25, 0.004, 0.9, -5.8 + k * 0.5, 0.024, 15.2, k % 2 ? 0x23211d : 0xd0a030, 0, 0.5);
-    this.put(mark, 'painted', false);
+    this.put(mark, 'marks', false);
     // pendant lamps
     this.lampMat = new THREE.MeshStandardMaterial({ color: 0x3a372f, emissive: 0xffd9a0, emissiveIntensity: 0 });
     const shade = new Geo(), bulb = new Geo(); this.hallLights = [];
@@ -157,13 +172,39 @@ export class World {
     }
     this.put(shade, 'painted', false);
     const b = new THREE.Mesh(bulb.build(), this.lampMat); this.scene.add(b);
-    for (const x of this.quality > 1 ? [-16, 0, 16] : [-12, 12]) for (const z of [-8, 8]) { const l = new THREE.PointLight(0xffd3a0, 0, 30, 1.6); l.position.set(x, 6.6, z); this.scene.add(l); this.hallLights.push(l); }
+    for (const x of this.quality > 1 ? [-16, 0, 16] : [-12, 12]) for (const z of this.quality ? [-8, 8] : [0]) { const l = new THREE.PointLight(0xffd3a0, 0, 30, 1.6); l.position.set(x, 6.6, z); this.scene.add(l); this.hallLights.push(l); }
     // sign above the gate
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 160;
     const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 160); c.font = '700 118px Bahnschrift, "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('KERNWERK 9', 512, 122);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     this.signMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffa040, emissiveIntensity: 0, roughness: 0.8 });
     const sign = new THREE.Mesh(new THREE.BoxGeometry(11, 1.7, 0.2), this.signMat); sign.position.set(0, 8.4, HZ + 0.55); this.scene.add(sign);
+  }
+
+  // ---------- restoration ----------
+  setRepair(id, v) { // v: 0 ruined .. 1 restored
+    if (this.annex[id]) return setAnnex(this, id, v);
+    const some = (m, n) => { const c = m.geometry.attributes.position.count, one = c / m.geometry.userData.boxes; m.visible = n > 0; m.geometry.setDrawRange(0, Math.round(m.geometry.userData.boxes * n) * one); };
+    if (mend[id]) mend[id].value = v;
+    if (id === 'roof') {
+      this.patches.forEach((p, k) => { const shut = v * 1.02 >= (k + 1) / this.patches.length, h = ROOF_HOLES[k]; p.tile.visible = shut; p.scrap.visible = !shut; if (shut && !p.col) p.col = this.lid(h[0], h[2]); else if (!shut && p.col) { this.delCol(p.col); p.col = null; } if (shut) weather.holes.value[k].set(999, 999, 999, 999); else weather.holes.value[k].set(...h); });
+      some(this.newPanes[1], v); weather.dry.value = v;
+    }
+    if (id === 'windows') some(this.newPanes[0], v);
+    if (id === 'light') this.bright = v;
+    if (id === 'crane') this.craneOn = v >= 1;
+    if (id === 'crane' && !v) this.craneT = 0;
+  }
+  // where sparks fly while a job is at v
+  repairSpot(id, v) {
+    if (this.annex[id]) return annexSpot(this, id, v);
+    const r = Math.random, x = lerp(-HX, HX, v), side = r() < 0.5 ? -1 : 1;
+    if (id === 'roof') { const h = ROOF_HOLES[Math.min(4, Math.floor(v * 5))]; return [h[0] + r() * 4, HY - 0.2, h[2] + r() * 4]; }
+    if (id === 'windows') return [x, 3.6 + r() * 3.2, side * (HZ - 0.1)];
+    if (id === 'floor') return [x, 0.1, (r() - 0.5) * 2 * HZ];
+    if (id === 'walls') return [x, r() * 9, side * (HZ - 0.3)];
+    if (id === 'light') return [[-18, -6, 6, 18][Math.min(3, Math.floor(v * 4))], 7, side * 9];
+    return [this.crane.position.x + r() - 0.5, 7.6, this.trolley.position.z + r() - 0.5];
   }
 
   crate(g, x, z, s = 1.4, h = 0.9, y = 0, ry = 0) {
@@ -176,7 +217,7 @@ export class World {
   buildInterior() {
     const g = new Geo(), M = 'painted';
     // dock
-    g.cyl(1, 1.05, 0.14, -19, 0.07, -13, 0x4a5254, 24).box(1.5, 2.7, 0.35, -19, 1.35, -13.85, 0x51605c).box(1.7, 0.3, 0.6, -19, 2.75, -13.7, 0xd05c1e);
+    g.cyl(1, 1.05, 0.14, -19, 0.07, -13, 0x4a5254, 24).box(1.5, 2.7, 0.35, -19, 1.35, -13.85, 0x51605c).box(1.7, 0.3, 0.6, -19, 2.75, -13.7, 0xb8521f);
     for (const s of [-1, 1]) g.box(0.14, 0.14, 1, -19 + s * 0.85, 1.5, -13.4, 0x8a4c33).cyl(0.08, 0.08, 2.6, -19 + s * 0.6, 1.3, -14.1, 0xb4632c, 8);
     g.cyl(0.05, 0.05, 2, -19.9, 2.4, -14.7, 0xb4632c, 6, 0.5, 0.6);
     this.block(-20, -18, -16, -12); this.col(-19, -13.9, 1.7, 0.5, 3);
@@ -192,10 +233,10 @@ export class World {
       const r = rng(z + 20);
       for (let k = 0; k < 7; k++) { const y = [0.33, 1.18, 2.03][k % 3], h = 0.15 + r() * 0.3, zz = z - 0.75 + r() * 1.5; if (z === -5 && y > 1 && y < 2 && Math.abs(zz - z) < 0.45) continue; g.box(0.3 + r() * 0.2, h, 0.2 + r() * 0.2, -23.3, y + h / 2, zz, [0x5a6f68, 0x8a5a33, 0x44484a][k % 3], 0, r()); }
     }
-    this.fuse = new Geo().cyl(0.09, 0.09, 0.34, 0, 0, 0, 0xe8e2d0, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, -0.17, 0, 0, 0xd05c1e, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, 0.17, 0, 0, 0xd05c1e, 14, 0, Math.PI / 2).mesh(this.mats.painted);
+    this.fuse = new Geo().cyl(0.09, 0.09, 0.34, 0, 0, 0, 0xe8e2d0, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, -0.17, 0, 0, 0xb8521f, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, 0.17, 0, 0, 0xb8521f, 14, 0, Math.PI / 2).mesh(this.mats.painted);
     this.fuse.position.copy(SPOTS.fuse).setY(1.29); this.fuse.rotation.y = 1.2; this.scene.add(this.fuse);
     // main switch
-    g.box(0.35, 1.9, 1.5, 23.75, 1.35, -5, 0x4f5f5a).box(0.1, 1.6, 1.2, 23.55, 1.4, -5, 0x2b3130).box(0.12, 0.25, 0.5, 23.5, 2.5, -5, 0xd05c1e);
+    g.box(0.35, 1.9, 1.5, 23.75, 1.35, -5, 0x4f5f5a).box(0.1, 1.6, 1.2, 23.55, 1.4, -5, 0x2b3130).box(0.12, 0.25, 0.5, 23.5, 2.5, -5, 0xb8521f);
     this.col(23.75, -5, 0.5, 1.6, 2.4); this.block(22, 24, -6, -4);
     this.lever = new Geo().box(0.08, 0.9, 0.08, 0, 0.45, 0, 0x9a9a92).box(0.12, 0.16, 0.42, 0, 0.9, 0, 0xb3331f).mesh(this.mats.painted);
     this.lever.position.set(23.42, 1.35, -5); this.lever.rotation.z = 0.5; this.scene.add(this.lever); this.leverOn = 0;
@@ -207,7 +248,14 @@ export class World {
     this.screenMat = new THREE.MeshBasicMaterial({ map: this.screenTex, color: 0x000000 });
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8), this.screenMat); scr.position.set(18, 1.76, -15.16); this.scene.add(scr);
     const x = cv.getContext('2d'); x.fillStyle = '#04120c'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#7dffbe'; x.font = '18px Consolas, monospace';
-    ['FORSCHUNGSPULT', '--------------', '> PLÄNE: 14', '> BEREIT _'].forEach((t, k) => x.fillText(t, 16, 34 + k * 28)); this.screenTex.needsUpdate = true;
+    ['FORSCHUNGSPULT', '--------------', `> PLÄNE: ${Object.keys(TECHS).length}`, '> BEREIT _'].forEach((t, k) => x.fillText(t, 16, 34 + k * 28)); this.screenTex.needsUpdate = true;
+    // blueprint of the hall next to the gate: this is where the restoration starts
+    g.box(2.1, 1.35, 0.07, 12, 1.7, 15.94, 0x6b5a3a);
+    const bp = document.createElement('canvas'); bp.width = 512; bp.height = 320; const q = bp.getContext('2d'); q.fillStyle = '#1d3f5e'; q.fillRect(0, 0, 512, 320); q.strokeStyle = 'rgba(200,225,240,.18)'; for (let k = 0; k < 512; k += 20) { q.strokeRect(k, -1, 20, 330); q.strokeRect(-1, k, 520, 20); }
+    q.strokeStyle = '#d8e8f2'; q.lineWidth = 3; q.strokeRect(56, 130, 400, 120); q.beginPath(); for (let k = 0; k <= 5; k++) { q.moveTo(56 + k * 80, 130); q.lineTo(56 + k * 80, 250); } q.moveTo(56, 205); q.lineTo(456, 205); q.moveTo(40, 130); q.lineTo(472, 130); q.stroke(); q.strokeRect(206, 185, 100, 65); q.strokeRect(80, 60, 20, 70); q.strokeRect(116, 76, 18, 54);
+    q.fillStyle = '#d8e8f2'; q.font = '700 30px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('KERNWERK 9', 170, 50); q.font = '20px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('BAUPLAN: INSTANDSETZUNG UND ANBAU', 86, 290);
+    const bt = new THREE.CanvasTexture(bp); bt.colorSpace = THREE.SRGBColorSpace; this.boardMat = new THREE.MeshStandardMaterial({ map: bt, emissiveMap: bt, emissive: 0xffffff, emissiveIntensity: 0.03, roughness: 0.9 });
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.18), this.boardMat); board.position.set(12, 1.7, 15.89); board.rotation.y = Math.PI; this.scene.add(board);
     // clutter, all on blocked cells along the walls
     const clutter = [[-15, -15], [-13, -15], [21, 13], [23, 13], [23, 11], [-23, 13], [-23, 11], [-21, 13], [9, 15], [-9, 15], [-7, -15], [23, -13]];
     const r = rng(9);
@@ -222,11 +270,11 @@ export class World {
     this.block(-10, -8, -16, -14); this.col(-9, -15.3, 1, 0.8, 1.1);
     // the core
     const cx = 1, cz = -9;
-    g.box(5.9, 0.5, 5.9, cx, 0.25, cz, 0x4a5254).cyl(2.1, 2.5, 0.7, cx, 0.85, cz, 0x59655f, 28).cyl(1.6, 1.9, 0.5, cx, 1.4, cz, 0xd05c1e, 28).cyl(1.9, 1.5, 0.9, cx, 6.1, cz, 0x59655f, 28).cyl(0.7, 0.9, 3.4, cx, 8.2, cz, 0x4a5254, 18);
+    g.box(5.9, 0.5, 5.9, cx, 0.25, cz, 0x4a5254).cyl(2.1, 2.5, 0.7, cx, 0.85, cz, 0x59655f, 28).cyl(1.6, 1.9, 0.5, cx, 1.4, cz, 0xb8521f, 28).cyl(1.9, 1.5, 0.9, cx, 6.1, cz, 0x59655f, 28).cyl(0.7, 0.9, 3.4, cx, 8.2, cz, 0x4a5254, 18);
     for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + 0.39; g.cyl(0.09, 0.09, 4.4, cx + Math.cos(a) * 1.55, 3.8, cz + Math.sin(a) * 1.55, 0x8a4c33, 8); }
     for (let k = 0; k < 4; k++) for (const o of [-2, 0, 2]) {
       const a = k * Math.PI / 2, sx = Math.sin(a), sz = Math.cos(a), px = cx + sx * 2.75 + sz * o, pz = cz + sz * 2.75 - sx * o;
-      g.box(1.2, 0.5, 0.42, px, 0.62, pz, 0xd05c1e, 0, a).box(0.95, 0.3, 0.46, px, 0.58, pz, 0x0d0e0e, 0, a);
+      g.box(1.2, 0.5, 0.42, px, 0.62, pz, 0xb8521f, 0, a).box(0.95, 0.3, 0.46, px, 0.58, pz, 0x0d0e0e, 0, a);
     }
     this.col(cx, cz, 5.9, 5.9, 0.95); this.col(cx, cz, 3.6, 3.6, 10);
     for (let i = -1; i <= 1; i++) for (let j = -6; j <= -4; j++) this.f.core.add(key(i, j));
@@ -246,7 +294,7 @@ export class World {
     con.box(6, 0.2, 6, 33, 0.02, -5, 0xa9a498); this.block(28, 36, -8, -2);
     g.box(2.2, 2.2, 1.6, 33, 1.2, -5, 0x5a6f68); for (let k = 0; k < 7; k++) g.box(0.08, 1.7, 2.3, 32.1 + k * 0.3, 1.15, -5, 0x4f625c);
     for (const o of [-0.6, 0, 0.6]) { for (let k = 0; k < 4; k++) g.cyl(0.13, 0.16, 0.1, 33 + o, 2.4 + k * 0.17, -5, 0x7d3b22, 12); g.cyl(0.03, 0.03, 1, 33 + o, 2.7, -5, 0xb4632c, 6); }
-    g.box(0.45, 1.3, 0.9, 30.2, 1.35, -5, 0xd05c1e).box(0.12, 1.4, 0.12, 30.2, 0.4, -5, 0x44484a).box(0.06, 0.9, 0.6, 29.96, 1.4, -5, 0x22282a);
+    g.box(0.45, 1.3, 0.9, 30.2, 1.35, -5, 0xb8521f).box(0.12, 1.4, 0.12, 30.2, 0.4, -5, 0x44484a).box(0.06, 0.9, 0.6, 29.96, 1.4, -5, 0x22282a);
     this.col(33, -5, 2.4, 2.4, 3); this.col(30.2, -5, 0.6, 1, 2.1);
     for (const [x, z] of [[30, -8], [33, -8], [36, -8], [36, -5], [36, -2], [33, -2]]) g.box(0.08, 2, 0.08, x, 1, z, 0x7a4a34);
     for (const [x, z, w, d] of [[33, -8, 6, 0.03], [36, -5, 0.03, 6], [34.5, -2, 3, 0.03]]) { for (const y of [0.5, 1, 1.5, 1.95]) g.box(w, 0.03, d, x, y, z, 0x8b8578); this.col(x, z, Math.max(w, 0.1), Math.max(d, 0.1), 2); }
@@ -282,7 +330,7 @@ export class World {
     for (const [x, z] of [[33, -9], [-35, 13], [-13, 33], [41, -25]]) { this.crate(g, x, z); this.block(x - 1, x + 1, z - 1, z + 1); }
     // fence and gate arch
     for (let x = -66; x <= 66; x += 4) for (const z of [-58, 58]) if (Math.abs(x) > 6 && Math.sin(x * 1.7 + z) > -0.75) { g.box(0.09, 2.2, 0.09, x, 1.1, z, 0x7a4a34, 0, 0, Math.sin(x * 3.1) * 0.08); if (Math.sin(x * 2.9) > -0.6) for (const y of [0.6, 1.2, 1.8]) g.box(4, 0.03, 0.03, x + 2, y, z, 0x8b8578); }
-    for (const x of [-5, 5]) { b.box(1.1, 5.4, 1.1, x, 2.7, 58, 0xd8cfc4); this.col(x, 58, 1.1, 1.1, 5.4); } g.box(11, 0.7, 0.3, 0, 5.6, 58, 0xd05c1e); this.block(-6, 6, 57, 60);
+    for (const x of [-5, 5]) { b.box(1.1, 5.4, 1.1, x, 2.7, 58, 0xd8cfc4); this.col(x, 58, 1.1, 1.1, 5.4); } g.box(11, 0.7, 0.3, 0, 5.6, 58, 0xb8521f); this.block(-6, 6, 57, 60);
     // radio mast on the north-western hill
     const mx = -60, mz = -88, my = height(mx, mz) - 0.4;
     for (const [a, c] of [[-1, -1], [1, -1], [0, 1]]) g.box(0.12, 26, 0.12, mx + a * 0.6, my + 13, mz + c * 0.6, 0xa33a22, -c * 0.02, 0, a * 0.02);
@@ -298,11 +346,11 @@ export class World {
     const grass = [0.19 + n2 * 0.08, 0.2 + n * 0.11, 0.075], dirt = [0.27, 0.205, 0.14], rock = [0.27, 0.26, 0.25], road = [0.17, 0.165, 0.16];
     let d = smooth(0.5, 0.64, n + n2 * 0.12);
     d = Math.max(d, smooth(9, 0, Math.max(Math.abs(x) - HX, Math.abs(z) - HZ)) * 0.9);
-    const o = this.f.ore.get(key(toCell(x), toCell(z)));
+    const o = this.f.ore.get(key(toCell(x), toCell(z))); this.green = clamp((1 - d) * (1 - smooth(0.4, 0.7, slope)) + 0.12, 0, 1);
     for (let k = 0; k < 3; k++) {
       let v = lerp(grass[k], dirt[k], d); v = lerp(v, rock[k], smooth(0.45, 0.8, slope));
       v = lerp(v, road[k], smooth(5, 3.6, Math.abs(x + Math.sin(z * 0.05) * 1.2)) * smooth(14, 18, z) * (0.6 + n2 * 0.4));
-      if (o) v = lerp(v, { iron_ore: [0.2, 0.115, 0.08], copper_ore: [0.1, 0.25, 0.19], coal: [0.03, 0.03, 0.035], crystal: [0.12, 0.2, 0.26] }[o][k], 0.75);
+      if (o) v = lerp(v, { iron_ore: [0.2, 0.115, 0.08], copper_ore: [0.1, 0.25, 0.19], coal: [0.03, 0.03, 0.035], crystal: [0.12, 0.2, 0.26], quartz: [0.42, 0.37, 0.27] }[o][k], 0.75);
       out[k] = v;
     }
     return out;
@@ -310,17 +358,18 @@ export class World {
   buildTerrain() {
     this.slabs = [];
     const S = 600, N = 200, g = new THREE.PlaneGeometry(S, S, N, N).rotateX(-Math.PI / 2), p = g.attributes.position;
-    const col = new Float32Array(p.count * 3), uv = g.attributes.uv, c = [0, 0, 0];
+    const col = new Float32Array(p.count * 3), uv = g.attributes.uv, c = [0, 0, 0], F = new Float32Array(p.count * 4);
     for (let k = 0; k < p.count; k++) {
-      const x = p.getX(k), z = p.getZ(k); p.setY(k, height(x, z)); this.groundColor(x, z, c); col.set(c.map(v => v * 1.7), k * 3); uv.setXY(k, x / 5, z / 5);
+      const x = p.getX(k), z = p.getZ(k); p.setY(k, height(x, z)); this.groundColor(x, z, c); col.set(c.map(v => v * 1.7), k * 3); uv.setXY(k, x / 4, z / 4); F.set([p.getY(k), 0, 0, this.green], k * 4);
     }
+    this.field = new THREE.DataTexture(Uint16Array.from(F, THREE.DataUtils.toHalfFloat), N + 1, N + 1, THREE.RGBAFormat, THREE.HalfFloatType); this.field.magFilter = this.field.minFilter = THREE.LinearFilter; this.field.needsUpdate = true; // height and grass density for the meadow
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, this.mats.ground); m.receiveShadow = true; this.scene.add(m);
+    const m = new THREE.Mesh(g, this.mats.ground); m.renderOrder = 4; m.receiveShadow = true; this.scene.add(m);
 
     // ore rocks; the hall vein breaks through the floor, so give it a dirt patch
     const r = rng(77), dirt = new Geo(), o = new THREE.Object3D(); this.rocks = new Map();
     const place = (im, n, k, x, y, z, rx, ry, rz, s) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(n, o.matrix); if (!this.rocks.has(k)) this.rocks.set(k, { list: [], wear: 0 }); this.rocks.get(k).list.push({ im, n, m: o.matrix.clone(), big: s > 0.75 }); };
-    for (const ore of ['iron_ore', 'copper_ore', 'coal', 'crystal']) {
+    for (const ore of ['iron_ore', 'copper_ore', 'coal', 'crystal', 'quartz']) {
       const cells = [...this.f.ore].filter(q => q[1] === ore), glow = ore === 'crystal', N = cells.length;
       const kinds = [0, 1, 2].map(v => { const im = new THREE.InstancedMesh(rockGeo(v, this.quality ? 2 : 1), this.mats.ores[ore], N * 3); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; this.scene.add(im); return im; });
       const add = (k, x, z, s, sink) => { const im = kinds[Math.floor(r() * 3)]; if (im.count < N * 3) place(im, im.count++, k, x, s * sink, z, (r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5, s); };
@@ -342,8 +391,7 @@ export class World {
     this.put(slab, 'concrete');
     this.put(dirt, 'ground', false);
 
-    // trees: pines and dead trunks on the hills
-    const pine = new Geo().cyl(0.12, 0.22, 2, 0, 1, 0, 0x4a3626, 7); [[1.9, 2.6, 2.6], [1.5, 2.3, 4], [1.05, 2, 5.4], [0.6, 1.6, 6.7]].forEach(([q, h, y], n) => pine.add(new THREE.ConeGeometry(q, h, 9), 0, y, 0, [0x24381f, 0x2a4224, 0x304a28, 0x38542d][n], 0, n));
+    // trees: firs and dead trunks on the hills
     const dead = new Geo().cyl(0.07, 0.24, 5, 0, 2.5, 0, 0x5c5246, 7); for (let k = 0; k < 7; k++) dead.cyl(0.02, 0.06, 1.7, Math.sin(k * 2.2) * 0.6, 2.4 + k * 0.4, Math.cos(k * 2.2) * 0.6, 0x5c5246, 5, Math.cos(k * 2.2) * 0.9, -Math.sin(k * 2.2) * 0.9);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), spots = [[], []];
     for (let k = 0; k < 2600 && spots[0].length < 520; k++) {
@@ -351,40 +399,22 @@ export class World {
       if ((Math.abs(x) < 72 && Math.abs(z) < 64) || (Math.abs(x) < 12 && z > 0) || Math.hypot(x + 60, z + 88) < 26 || fbm(x / 512 + 0.5, z / 512 + 0.5, 20, 2, 55) < 0.45) continue;
       spots[r() < 0.14 ? 1 : 0].push([x, y - 0.2, z, 0.75 + r() * 0.8]);
     }
-    [pine, dead].forEach((t, n) => {
-      const im = new THREE.InstancedMesh(t.build(), mat, spots[n].length), o = new THREE.Object3D();
-      spots[n].forEach(([x, y, z, s], k) => { o.position.set(x, y, z); o.rotation.y = x; o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(k, o.matrix); if (Math.abs(x) < 125 && Math.abs(z) < 125) this.col(x, z, 0.5, 0.5, 5, y); });
+    [null, dead].forEach((t, n) => {
+      const im = n ? new THREE.InstancedMesh(t.build(), mat, spots[n].length) : firs(this.quality, spots[0].length), o = new THREE.Object3D();
+      spots[n].forEach(([x, y, z, s], k) => { o.position.set(x, y, z); o.rotation.y = x; o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(k, o.matrix); if (!n) im.setColorAt(k, new THREE.Color().setHSL(0.24 + (k * 0.37 % 1) * 0.07, 0.18, 0.72 + (k * 0.61 % 1) * 0.26)); if (Math.abs(x) < 125 && Math.abs(z) < 125) this.col(x, z, 0.5, 0.5, 5, y); });
       im.castShadow = this.quality > 1; im.frustumCulled = false; this.scene.add(im);
     });
   }
 
   buildGrass() {
-    const N = [0, 20000, 44000][this.quality];
-    this.mask = new Uint8Array(128 * 128); this.maskTex = new THREE.DataTexture(this.mask, 128, 128, THREE.RedFormat); this.maskTex.needsUpdate = true;
-    if (!N) return;
-    const pos = [], col = [], nor = [];
-    for (let k = 0; k < 5; k++) { const a = k * 1.3, x = Math.cos(a) * 0.12, z = Math.sin(a) * 0.12, w = 0.014, h = 0.22 + (k % 3) * 0.09, dx = Math.cos(a) * 0.1, dz = Math.sin(a) * 0.1; pos.push(x - dz * w * 10, 0, z + dx * w * 10, x + dz * w * 10, 0, z - dx * w * 10, x + dx, h, z + dz); for (let q = 0; q < 3; q++) { const c = q === 2 ? 1.15 : 0.6; col.push(c, c, c); nor.push(0, 1, 0); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.grassU = { time: { value: 0 }, mask: { value: this.maskTex } };
-    mat.onBeforeCompile = s => {
-      Object.assign(s.uniforms, this.grassU);
-      s.vertexShader = 'uniform float time; uniform sampler2D mask;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position; vec2 gp=instanceMatrix[3].xz;
-        transformed*=texture2D(mask,(gp+128.)/256.).r; float wv=sin(time*1.7+gp.x*.35+gp.y*.2)+.5*sin(time*3.1+gp.x); transformed.x+=wv*.09*position.y;`);
-      // light every blade like the ground below it; flipped back faces would turn black
-      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;');
-    };
-    const im = new THREE.InstancedMesh(g, mat, N), r = rng(31), o = new THREE.Object3D(), c = new THREE.Color();
-    for (let k = 0, t = 0; k < N && t < N * 5; t++) {
-      const x = (r() - 0.5) * 200, z = (r() - 0.5) * 190, d = fbm(x / 128 + 1, z / 128 + 1, 8, 4, 33);
-      if (insideHall(x, z, 1) || d > 0.56 + r() * 0.1) continue;
-      o.position.set(x, height(x, z), z); o.rotation.y = r() * 6; o.scale.setScalar(0.8 + r() * 1.1); o.updateMatrix(); im.setMatrixAt(k, o.matrix); im.setColorAt(k++, c.setRGB(0.26 + r() * 0.16, 0.3 + r() * 0.12, 0.1));
-    }
-    im.receiveShadow = true; im.frustumCulled = false; this.scene.add(im);
+    this.mask = new Uint8Array(128 * 128); this.maskTex = new THREE.DataTexture(this.mask, 128, 128, THREE.RedFormat); this.maskTex.magFilter = THREE.LinearFilter; this.maskTex.needsUpdate = true;
+    this.grass = meadow(this.quality, this.field, this.maskTex); if (this.grass) { this.grass.renderOrder = 3; this.scene.add(this.grass); }
   }
-  refreshMask() { // hide grass under buildings, roads and fixed props
+  refreshMask() { if (!this.mask) return; // hide grass under buildings, roads and fixed props
     for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
       const ci = i - 64, cj = j - 64, k = key(ci, cj), hall = ci >= HALL.i0 - 1 && ci <= HALL.i1 + 1 && cj >= HALL.j0 - 1 && cj <= HALL.j1 + 1;
-      this.mask[j * 128 + i] = hall || (cj > 7 && Math.abs(ci + 0.5) < 2) || this.f.ore.has(k) || this.f.grid.has(k) ? 0 : 255;
+      const south = this.south && toWorld(ci) > SOUTH.x0 && toWorld(ci) < SOUTH.x1 && toWorld(cj) > SOUTH.z0 && toWorld(cj) < SOUTH.z1;
+      this.mask[j * 128 + i] = hall || south || (this.f.blocked.has(k) && cj < -7) || (cj > 7 && Math.abs(ci + 0.5) < 2) || this.f.ore.has(k) || this.f.grid.has(k) ? 0 : 255;
     }
     this.maskTex.needsUpdate = true;
     if (this.rocks) for (const [k, c] of this.rocks) { const e = this.f.grid.get(k), hide = !!e; if (c.hide !== hide) { c.hide = hide; this.drawRocks(c); } }
@@ -431,11 +461,14 @@ export class World {
     });
   }
 
-  update(t, dt, night, horizon) {
+  update(t, dt, night, horizon, eye) {
     if (this.worn) for (const c of this.worn) { c.rest -= dt; if (c.rest < 0) { c.wear = Math.max(0, c.wear - dt * 0.05); if (c.wear < 0.3) c.done = false; this.drawRocks(c); if (!c.wear) this.worn.delete(c); } }
-    const flick = this.lit > 0.02 && this.lit < 0.95 ? (Math.random() < 0.5 ? 0.35 : 1) : 1;
-    this.lampMat.emissiveIntensity = this.lit * 3.2 * flick; this.signMat.emissiveIntensity = this.lit * 1.6;
-    for (const l of this.hallLights) l.intensity = this.lit * flick * lerp(26, 48, night) * (this.quality > 1 ? 1 : 1.4);
+    const flick = this.lit > 0.02 && this.lit < 0.95 ? (Math.random() < 0.5 ? 0.2 : 1) : 1;
+    this.lampMat.emissiveIntensity = this.lit * 3.2 * flick * (1 + 0.5 * (this.bright || 0)); this.signMat.emissiveIntensity = this.lit * 1.6;
+    for (const l of this.hallLights) l.intensity = this.lit * flick * lerp(26, 48, night) * [2.4, 1.4, 1][this.quality] * (1 + 0.45 * (this.bright || 0));
+    if (this.craneOn && this.lit > 0.5) this.craneT += dt; this.crane.position.x = this.trolley.position.x = -12 + Math.sin(this.craneT * 0.11) * 2.3; this.trolley.position.z = 8 * Math.cos(this.craneT * 0.17);
+    flyDrones(this, t);
+    this.boardMat.emissiveIntensity = 0.03 + this.lit * 0.04;
     this.leverOn = lerp(this.leverOn, this.f.gridOn ? 1 : 0, Math.min(1, dt * 7)); this.lever.rotation.z = lerp(0.5, 2.5, this.leverOn);
     this.trafoLamp.color.set(this.f.gridOn ? 0x30ff70 : 0xff2a10);
     const g = this.coreGlow * (0.88 + Math.sin(t * 2.1) * 0.12);
@@ -445,6 +478,6 @@ export class World {
     this.logMat.emissiveIntensity = 1.2 + Math.sin(t * 4) * 1.1; this.crystalMat.emissiveIntensity = lerp(0.25, 0.95, night);
     this.mastLamp.color.set(this.city > 0 && t % 1.6 < 0.8 ? 0xff3010 : 0x200400);
     this.cityMat.color.copy(horizon).multiplyScalar(0.5); this.cityU.on.value = this.city; this.cityU.time.value = t; this.cityU.dim.value = 0.35 + night * 0.65;
-    if (this.grassU) this.grassU.time.value = t;
+    if (this.grass) { const u = this.grass.userData.u; u.time.value = t; u.eye.value.copy(eye); this.grass.geometry.instanceCount = this.grass.userData.full * (insideHall(eye.x, eye.z) ? 0.35 : 1); }
   }
 }
