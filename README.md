@@ -23,6 +23,7 @@ You are K-17, an old robot in an abandoned factory that was cut off from the gri
 - **Restoration**: six jobs turn the ruin back into a proper factory hall, from the leaking roof to the overhead crane.
 - **Research**: 36 technologies unlock copper, coal, crystals, steel, glass, new machines and upgrades for the robot.
 - **Extensions**: a second hall, a laboratory wing, a cooling tower, a solar roof, a charging arch and a drone hangar make the factory grow.
+- **Your controls**: every key can be rebound, and on phones the buttons can be moved, resized and mirrored.
 - **An ending**: rebuild the core cells and light the core again. After that you can keep building.
 
 ## Play

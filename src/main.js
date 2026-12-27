@@ -1,6 +1,7 @@
 // Game: ties simulation, world, player, story and interface together.
 import * as THREE from 'three';
 import { JOBS, ONEWAY, PASSIVE, BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS, EXTENSIONS } from './data.js';
+import { Backup, pack, unpack } from './backup.js';
 import { ACTIONS, CONTROL_PREFS, applyTouch, arrange } from './controls.js';
 import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
@@ -46,11 +47,11 @@ class Game {
 
     this.audio = new Audio(); this.flags = {}; this.player = new Player(this); this.arm = new Arm(this.mats); this.input = new Input(this, this.canvas);
     this.hud = new Hud(this, this.view.makeIcons(r));
-    this.applyPrefs();
+    this.applyPrefs(); this.backup = new Backup(SAVE, () => { if (this.state === 'menu' && this.hud.panelId === 'menu') this.hud.menu(true); });
     this.factory.on = (ev, id) => this.event(ev, id);
     this.reset(); this.state = 'menu'; this.hud.show(false); this.hud.menu(!!read(SAVE));
     addEventListener('resize', () => this.resize()); this.resize();
-    addEventListener('pagehide', () => this.save());
+    addEventListener('pagehide', () => { this.save(); this.backup.push(); });
     addEventListener('pointerdown', () => { this.audio.start(); if (this.cine) this.skip = true; });
     this.clock = performance.now(); this.slow = 0;
     const loop = now => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.adapt(dt); this.frame(dt); };
@@ -142,16 +143,28 @@ class Game {
   }
   load() {
     const s = read(SAVE); if (!s) return this.start();
-    this.reset(); Object.assign(this, { flags: s.flags, found: s.found, goalIx: Math.min(s.goal, GOALS.length - 1), hour: s.hour, storm: s.storm, played: s.played });
+    this.reset(); s.flags.id ||= 'first'; Object.assign(this, { flags: s.flags, found: s.found, goalIx: Math.min(s.goal, GOALS.length - 1), hour: s.hour, storm: s.storm, played: s.played });
     this.applyRepairs(); this.factory.load(s.factory); const p = this.player; p.pos.fromArray(s.pos); p.yaw = s.yaw; p.battery = s.battery;
     this.world.lit = this.factory.gridOn ? 1 : 0; this.world.city = this.flags.done ? 1 : 0; this.world.fuse.visible = !(this.flags.fuse || this.flags.fuseIn); for (const l of this.world.logs) l.mesh.visible = !this.found.includes(l.id);
     this.resume();
   }
 
+  hasSave() { return !!read(SAVE); }
+  keepOld() { const s = read(SAVE); if (s) write(`${SAVE}-old`, s); } // the save before "new game" or a loaded copy
+  async copySave() {
+    this.save(); const s = read(SAVE); if (!s) return; const code = await pack(JSON.stringify(s)); let ok = true;
+    try { await navigator.clipboard.writeText(code); } catch { ok = false; }
+    this.hud.saves({ code, note: ok ? 'Kopiert. Füge den Text irgendwo ein, wo er sicher liegt.' : 'Markier den Text unten und kopier ihn selbst.' });
+  }
+  async loadCopy(code) {
+    let s; try { s = await unpack(code); } catch { return this.hud.saves({ code, note: 'Das ist kein gültiger Spielstand. Es wurde nichts geändert.' }); }
+    this.keepOld(); write(SAVE, s); this.load(); this.hud.toast('Spielstand geladen');
+  }
+
   // ---------- states ----------
   toggleTray() { if (this.state === 'play' && this.factory.coreOn) { this.tray = !this.tray; this.audio.play('ui'); } }
   resume() { if (this.input.touch) this.input.fullscreen(); this.input.use = false; this.state = 'play'; this.open = null; this.input.capture = null; this.hud.panel(null); this.hud.show(true); this.input.lock(); }
-  pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); }
+  pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); this.backup.push(); }
   panel(fn) { this.state = 'panel'; this.drag = null; this.build = null; this.tray = false; this.input.fire = false; this.input.unlock(); fn(); this.audio.play('ui'); }
   command(cmd, arg) {
     this.audio.start(); this.audio.play('ui'); const f = this.factory; this.input.capture = null;
@@ -161,6 +174,10 @@ class Game {
       case 'ask-new': this.hud.askNew(); break;
       case 'controls': this.hud.controls(); break;
       case 'back': if (this.state === 'menu') this.hud.menu(!!read(SAVE)); else this.hud.pause(this.prefs); break;
+      case 'saves': this.hud.saves(); break;
+      case 'copy-save': this.copySave(); break;
+      case 'load-save': this.loadCopy(document.getElementById('code').value); break;
+      case 'load-copy': this.loadCopy(this.hud.copies.find(c => c.id === arg).save); break;
       case 'bind': this.capture(arg); break;
       case 'reset-controls': Object.assign(this.prefs, CONTROL_PREFS()); write(PREFS, this.prefs); this.applyPrefs(); this.hud.controls({ note: 'Alles steht wieder wie am Anfang.' }); break;
       case 'arrange': this.hud.panel(null); arrange(this.prefs, () => { write(PREFS, this.prefs); this.hud.controls(); }); break;
@@ -176,8 +193,8 @@ class Game {
     }
   }
   start() {
-    try { localStorage.removeItem(SAVE); } catch { /* ignore */ }
-    this.reset(); this.state = 'cine'; this.hud.panel(null); this.hud.show(false); this.hud.cine(true); this.input.lock(); this.input.fullscreen(); this.cine = { id: 'intro', t: 0, cap: -1 }; this.skip = false;
+    this.keepOld(); try { localStorage.removeItem(SAVE); } catch { /* ignore */ }
+    this.reset(); this.flags.id = Date.now().toString(36); this.state = 'cine'; this.hud.panel(null); this.hud.show(false); this.hud.cine(true); this.input.lock(); this.input.fullscreen(); this.cine = { id: 'intro', t: 0, cap: -1 }; this.skip = false;
   }
   event(ev, id) {
     if (ev !== 'tech') return;
