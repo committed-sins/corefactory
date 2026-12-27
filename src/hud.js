@@ -89,6 +89,7 @@ export class Hud {
     this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><button class="btn alt" data-do="controls">Steuerung anpassen</button><button class="btn alt" data-do="saves">Spielstand sichern</button><h2>Einstellungen</h2>
       <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label>
       <label class="row"><span>Musik</span><input type="range" min="0" max="1" step=".05" value="${s.music}" data-set="music"></label>
+      <label class="row"><span>Regen</span><input type="range" min="0" max="2" step=".1" value="${s.rain}" data-set="rain"></label>
       <label class="row"><span>Grafik</span><select data-set="q">${['Einfach', 'Mittel', 'Hoch'].map((n, k) => `<option value="${k}"${s.q === k ? ' selected' : ''}>${n}</option>`).join('')}</select><small>gilt nach dem Neuladen</small></label></div>`);
   }
   lab() {
