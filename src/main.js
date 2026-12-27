@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { JOBS, ONEWAY, PASSIVE, BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS, EXTENSIONS } from './data.js';
 import { Backup, pack, unpack } from './backup.js';
+import { Shared, WORLD } from './shared.js';
 import { ACTIONS, SLOTS, CONTROL_PREFS, applyTouch, arrange } from './controls.js';
 import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
@@ -48,10 +49,12 @@ class Game {
     this.audio = new Audio(); this.flags = {}; this.player = new Player(this); this.arm = new Arm(this.mats); this.input = new Input(this, this.canvas);
     this.hud = new Hud(this, this.view.makeIcons(r));
     this.applyPrefs(); this.backup = new Backup(SAVE, () => { if (this.state === 'menu' && this.hud.panelId === 'menu') this.hud.menu(true); });
+    this.slot = SAVE; // where the running game is saved: the player's own game or the shared world
+    this.shared = new Shared(this.backup.dev, () => { if (this.state === 'menu' && this.hud.panelId === 'menu') this.hud.menu(this.hasSave()); }); this.shared.lost = text => { this.hud.toast(text, true); if (this.state === 'pause' && this.hud.panelId === 'pause') this.hud.pause(this.prefs); };
     this.factory.on = (ev, id) => this.event(ev, id);
-    this.reset(); this.state = 'menu'; this.hud.show(false); this.hud.menu(!!read(SAVE));
+    this.reset(); this.state = 'menu'; this.hud.show(false); this.hud.menu(this.hasSave());
     addEventListener('resize', () => this.resize()); this.resize();
-    addEventListener('pagehide', () => { this.save(); this.backup.push(); });
+    addEventListener('pagehide', () => { this.save(); this.backup.push(); this.shared.push(true); });
     addEventListener('pointerdown', () => { this.audio.start(); if (this.cine) this.skip = true; });
     this.clock = performance.now(); this.slow = 0;
     const loop = now => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - this.clock) / 1000); this.clock = now; this.adapt(dt); this.frame(dt); };
@@ -139,32 +142,50 @@ class Game {
   }
   save() {
     if (this.state === 'menu' || this.cine || !this.flags.awake) return;
-    const p = this.player; write(SAVE, { v: 1, flags: this.flags, found: this.found, goal: this.goalIx, hour: this.hour, storm: this.storm, played: this.played, battery: p.battery, pos: p.pos.toArray(), yaw: p.yaw, factory: this.factory.save() });
+    const p = this.player; write(this.slot, { v: 1, flags: this.flags, found: this.found, goal: this.goalIx, hour: this.hour, storm: this.storm, played: this.played, battery: p.battery, pos: p.pos.toArray(), yaw: p.yaw, factory: this.factory.save() });
   }
   load() {
-    const s = read(SAVE); if (!s) return this.start();
+    const s = read(this.slot); if (!s) return this.start();
     this.reset(); s.flags.id ||= 'first'; Object.assign(this, { flags: s.flags, found: s.found, goalIx: Math.min(s.goal, GOALS.length - 1), hour: s.hour, storm: s.storm, played: s.played });
     this.applyRepairs(); this.factory.load(s.factory); const p = this.player; p.pos.fromArray(s.pos); p.yaw = s.yaw; p.battery = s.battery;
     this.world.lit = this.factory.gridOn ? 1 : 0; this.world.city = this.flags.done ? 1 : 0; this.world.fuse.visible = !(this.flags.fuse || this.flags.fuseIn); for (const l of this.world.logs) l.mesh.visible = !this.found.includes(l.id);
     this.resume();
   }
 
-  hasSave() { return !!read(SAVE); }
-  keepOld() { const s = read(SAVE); if (s) write(`${SAVE}-old`, s); } // the save before "new game" or a loaded copy
+  hasSave(slot = SAVE) { return !!read(slot); }
+  keepOld() { const s = read(this.slot); if (s) write(`${this.slot}-old`, s); } // the save before "new game" or a loaded copy
   async copySave() {
-    this.save(); const s = read(SAVE); if (!s) return; const code = await pack(JSON.stringify(s)); let ok = true;
+    this.save(); const s = read(this.slot); if (!s) return; const code = await pack(JSON.stringify(s)); let ok = true;
     try { await navigator.clipboard.writeText(code); } catch { ok = false; }
     this.hud.saves({ code, note: ok ? 'Kopiert. Füge den Text irgendwo ein, wo er sicher liegt.' : 'Markier den Text unten und kopier ihn selbst.' });
   }
   async loadCopy(code) {
     let s; try { s = await unpack(code); } catch { return this.hud.saves({ code, note: 'Das ist kein gültiger Spielstand. Es wurde nichts geändert.' }); }
-    this.keepOld(); write(SAVE, s); this.load(); this.hud.toast('Spielstand geladen');
+    this.keepOld(); write(this.slot, s); this.load(); this.hud.toast('Spielstand geladen');
+  }
+  // ---------- shared world ----------
+  async sharedDo(what, arg) {
+    const S = this.shared, field = id => document.getElementById(id)?.value.trim() || '', WHY = { wrong: 'Das Passwort stimmt nicht.', wait: 'Zu viele Versuche. Warte zehn Minuten.', off: 'Die gemeinsame Welt ist auf dem Server ausgeschaltet.', save: 'Das ist kein gültiger Spielstand.', newer: 'Gerade hat jemand anders gespeichert. Versuch es noch einmal.' };
+    if (this.worldBusy) return; this.worldBusy = true; let note = '';
+    try {
+      switch (what) {
+        case 'play': { const r = await S.open(); this.slot = WORLD; if (r === 'empty') this.start(); else this.load(); return; }
+        case 'copy': S.copy(); this.slot = WORLD; this.load(); return;
+        case 'unlock': await S.unlock(field('key')); break;
+        case 'lock': await S.push(); S.lock(); S.copy(); break;
+        case 'text': { let ok = true; try { await unpack(field('code')); } catch { ok = false; } if (!ok) { note = WHY.save; break; } await S.replace(field('code')); note = 'Der Spielstand ist jetzt die gemeinsame Welt.'; break; }
+        case 'own': await S.replace(JSON.stringify(read(SAVE))); note = 'Dein eigenes Spiel ist jetzt die gemeinsame Welt.'; break;
+        case 'restart': await S.restart(); this.slot = WORLD; this.start(); return;
+        case 'restore': await S.restore(+arg); note = 'Der ältere Stand ist wieder die gemeinsame Welt.'; break;
+      }
+    } catch (e) { this.slot = SAVE; if (e.code === 'wrong' && what !== 'unlock') S.lock(); note = WHY[e.code] || 'Der Server ist gerade nicht erreichbar.'; } finally { this.worldBusy = false; }
+    if (this.state === 'menu') this.hud.world({ note });
   }
 
   // ---------- states ----------
   toggleTray() { if (this.state === 'play' && this.factory.coreOn) { this.tray = !this.tray; this.audio.play('ui'); } }
   resume() { if (this.input.touch) this.input.fullscreen(); this.input.use = false; this.state = 'play'; this.open = null; this.input.capture = null; this.hud.panel(null); this.hud.show(true); this.input.lock(); }
-  pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); this.backup.push(); }
+  pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); this.backup.push(); this.shared.push(); }
   panel(fn) { this.state = 'panel'; this.drag = null; this.build = null; this.tray = false; this.input.fire = false; this.input.unlock(); fn(); this.audio.play('ui'); }
   command(cmd, arg) {
     this.audio.start(); this.audio.play('ui'); const f = this.factory, wait = this.input.capture; this.input.capture = null;
@@ -174,15 +195,18 @@ class Game {
       case 'continue': this.load(); break;
       case 'ask-new': this.hud.askNew(); break;
       case 'controls': this.hud.controls(); break;
-      case 'back': if (this.state === 'menu') this.hud.menu(!!read(SAVE)); else this.hud.pause(this.prefs); break;
+      case 'back': if (this.state === 'menu') this.hud.menu(this.hasSave()); else this.hud.pause(this.prefs); break;
       case 'saves': this.hud.saves(); break;
+      case 'world': this.hud.world(); if (this.shared.editor) this.shared.refresh().then(() => { if (this.hud.panelId === 'world' && !document.getElementById('code')?.value) this.hud.world(); }).catch(e => { if (e.code === 'wrong') this.shared.lock(); if (this.hud.panelId === 'world') this.hud.world({ note: e.code === 'wrong' ? 'Das Passwort hat sich geändert.' : 'Der Server ist gerade nicht erreichbar.' }); }); break;
+      case 'world-ask': this.hud.askWorld(arg); break;
+      case 'world-do': this.sharedDo(...arg.split(':')); break;
       case 'copy-save': this.copySave(); break;
       case 'load-save': this.loadCopy(document.getElementById('code').value); break;
       case 'load-copy': this.loadCopy(this.hud.copies.find(c => c.id === arg).save); break;
       case 'bind': this.capture(arg); break;
       case 'reset-controls': Object.assign(this.prefs, CONTROL_PREFS()); write(PREFS, this.prefs); this.applyPrefs(); this.hud.controls({ note: 'Alles steht wieder wie am Anfang.' }); break;
       case 'arrange': this.hud.panel(null); arrange(this.prefs, () => { write(PREFS, this.prefs); this.hud.controls(); }); break;
-      case 'menu': this.save(); this.state = 'menu'; this.hud.show(false); this.hud.menu(!!read(SAVE)); break;
+      case 'menu': this.save(); this.shared.push(); this.slot = SAVE; this.state = 'menu'; this.hud.show(false); this.hud.menu(this.hasSave()); break;
       case 'resume': this.resume(); break;
       case 'tech': this.hud.sel = arg; this.hud.lab(); break;
       case 'research': if (f.startResearch(arg)) this.audio.play('build'); this.hud.lab(); break;
@@ -194,7 +218,7 @@ class Game {
     }
   }
   start() {
-    this.keepOld(); try { localStorage.removeItem(SAVE); } catch { /* ignore */ }
+    this.keepOld(); try { localStorage.removeItem(this.slot); } catch { /* ignore */ }
     this.reset(); this.flags.id = Date.now().toString(36); this.state = 'cine'; this.hud.panel(null); this.hud.show(false); this.hud.cine(true); this.input.lock(); this.input.fullscreen(); this.cine = { id: 'intro', t: 0, cap: -1 }; this.skip = false;
   }
   event(ev, id) {
