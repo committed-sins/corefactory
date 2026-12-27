@@ -1,6 +1,7 @@
 // Game: ties simulation, world, player, story and interface together.
 import * as THREE from 'three';
 import { JOBS, ONEWAY, PASSIVE, BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS, EXTENSIONS } from './data.js';
+import { ACTIONS, CONTROL_PREFS, applyTouch, arrange } from './controls.js';
 import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
 import { World, SPOTS, ROOF_HOLES, insideHall } from './world.js';
@@ -23,7 +24,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 class Game {
   constructor() {
     const url = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
-    this.prefs = { vol: 0.7, sens: 1, music: 1, q: coarse ? 0 : 1, ...read(PREFS) };
+    this.prefs = { vol: 0.7, music: 1, q: coarse ? 0 : 1, ...CONTROL_PREFS(), ...read(PREFS) };
     if (url.has('q')) this.prefs.q = clamp(+url.get('q') || 0, 0, 2);
     const q = this.quality = +this.prefs.q;
     this.canvas = document.getElementById('view');
@@ -115,9 +116,17 @@ class Game {
   }
 
   // ---------- settings, size, saving ----------
-  applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.setMusic(+this.prefs.music); this.input.sens = +this.prefs.sens; }
+  applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.setMusic(+this.prefs.music); this.input.sens = +this.prefs.sens; this.input.opt = this.prefs; this.input.binds.load(this.prefs); applyTouch(this.prefs); }
   setting(k, v) { this.prefs[k] = +v; write(PREFS, this.prefs); this.applyPrefs(); }
-  resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; this.renderer.setPixelRatio(this.maxRatio * this.scale); this.renderer.setSize(w, h, false); this.post?.size(w * this.maxRatio * this.scale, h * this.maxRatio * this.scale); this.cam.aspect = this.arm.cam.aspect = w / h; this.cam.fov = w < h ? 86 : 72; this.cam.updateProjectionMatrix(); this.arm.cam.updateProjectionMatrix(); this.particles.m.material.uniforms.scale.value = h * this.maxRatio * this.scale * 0.7; }
+  capture(action) { // waits for the next key and gives it to the action
+    this.input.capture = (code, key) => {
+      const b = this.input.binds; let note = '';
+      if (code !== 'Escape') { note = b.refuse(code); if (note) return this.hud.controls({ wait: action, note }); const other = b.bind(action, code, key); if (other) note = `Getauscht: „${ACTIONS[other]}“ liegt jetzt auf ${b.name(other)}.`; }
+      this.input.capture = null; write(PREFS, this.prefs); this.applyPrefs(); this.hud.controls({ note });
+    };
+    this.hud.controls({ wait: action });
+  }
+  resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; applyTouch(this.prefs); this.renderer.setPixelRatio(this.maxRatio * this.scale); this.renderer.setSize(w, h, false); this.post?.size(w * this.maxRatio * this.scale, h * this.maxRatio * this.scale); this.cam.aspect = this.arm.cam.aspect = w / h; this.cam.fov = w < h ? 86 : 72; this.cam.updateProjectionMatrix(); this.arm.cam.updateProjectionMatrix(); this.particles.m.material.uniforms.scale.value = h * this.maxRatio * this.scale * 0.7; }
   adapt(dt) { // lower the resolution when frames take too long, raise it again when there is room
     this.slow = lerp(this.slow || dt, dt, 0.07); this.adaptT = (this.adaptT || 0) + dt; if (this.adaptT < 2) return; this.adaptT = 0;
     if (this.capped) return;
@@ -141,16 +150,20 @@ class Game {
 
   // ---------- states ----------
   toggleTray() { if (this.state === 'play' && this.factory.coreOn) { this.tray = !this.tray; this.audio.play('ui'); } }
-  resume() { if (this.input.touch) this.input.fullscreen(); this.input.use = false; this.state = 'play'; this.open = null; this.hud.panel(null); this.hud.show(true); this.input.lock(); }
+  resume() { if (this.input.touch) this.input.fullscreen(); this.input.use = false; this.state = 'play'; this.open = null; this.input.capture = null; this.hud.panel(null); this.hud.show(true); this.input.lock(); }
   pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); }
   panel(fn) { this.state = 'panel'; this.drag = null; this.build = null; this.tray = false; this.input.fire = false; this.input.unlock(); fn(); this.audio.play('ui'); }
   command(cmd, arg) {
-    this.audio.start(); this.audio.play('ui'); const f = this.factory;
+    this.audio.start(); this.audio.play('ui'); const f = this.factory; this.input.capture = null;
     switch (cmd) {
       case 'new': this.start(); break;
       case 'continue': this.load(); break;
       case 'ask-new': this.hud.askNew(); break;
-      case 'help': this.hud.help('menu'); break;
+      case 'controls': this.hud.controls(); break;
+      case 'back': if (this.state === 'menu') this.hud.menu(!!read(SAVE)); else this.hud.pause(this.prefs); break;
+      case 'bind': this.capture(arg); break;
+      case 'reset-controls': Object.assign(this.prefs, CONTROL_PREFS()); write(PREFS, this.prefs); this.applyPrefs(); this.hud.controls({ note: 'Alles steht wieder wie am Anfang.' }); break;
+      case 'arrange': this.hud.panel(null); arrange(this.prefs, () => { write(PREFS, this.prefs); this.hud.controls(); }); break;
       case 'menu': this.save(); this.state = 'menu'; this.hud.show(false); this.hud.menu(!!read(SAVE)); break;
       case 'resume': this.resume(); break;
       case 'tech': this.hud.sel = arg; this.hud.lab(); break;
@@ -298,7 +311,7 @@ class Game {
     this.factory.step(dt); this.played += dt; this.repairs(dt);
     const [a, n] = this.goal.progress(this);
     if (a >= n && this.goalIx < GOALS.length - 1) { this.goalIx++; if (!this.cine) this.audio.play('goal'); if (this.goal.say) this.hud.say(this.goal.say); this.save(); }
-    else if (!this.flags.hallHint && !this.cine && (this.factory.stock.plate || 0) >= REPAIRS.roof.cost.plate) { this.flags.hallHint = true; if (this.flags.repair.roof === undefined) this.hud.say(`Genug Platten für das Dach. Am Bauplan neben dem Tor${this.input.touch ? ' oder über „Halle“' : ' (oder mit G)'} kannst du die Halle restaurieren.`); }
+    else if (!this.flags.hallHint && !this.cine && (this.factory.stock.plate || 0) >= REPAIRS.roof.cost.plate) { this.flags.hallHint = true; if (this.flags.repair.roof === undefined) this.hud.say(`Genug Platten für das Dach. Am Bauplan neben dem Tor${this.input.touch ? ' oder über „Halle“' : ` (oder mit ${this.input.name('KeyG')})`} kannst du die Halle restaurieren.`); }
   }
 
   update(dt) {
@@ -329,7 +342,7 @@ class Game {
   }
 
   showPrompt() {
-    const a = this.aim, k = this.input.touch ? '' : '<kbd>E</kbd>'; let h = '';
+    const a = this.aim, k = this.input.touch ? '' : `<kbd>${this.input.name('KeyE')}</kbd>`; let h = '';
     if (this.cells) { const bad = this.cells.find(c => !c.ok); h = bad ? `<em>${bad.why}</em>` : ''; } else if (a?.kind === 'thing') h = a.t.text ? `${k} ${a.t.text}` : `<small>${a.t.note}</small>`; else if (a?.kind === 'machine') { const s = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' }[a.e.status]; h = `<b>${BUILDINGS[a.e.type].name}</b>, ${s}${this.input.touch ? '' : `<small>${k} öffnen</small>`}`; } else if (a?.kind === 'ore') h = this.factory.has(ORE_TECH[a.ore]) ? `<b>${ITEMS[a.ore].name}</b><small>${k || 'Knopf'} halten: von Hand abbauen</small>` : `<b>${ITEMS[a.ore].name}</b><small>Dafür fehlt noch der Bohrkopf</small>`;
     if (!this.input.touch && !this.input.locked && !this.input.noLock) h = 'Klick ins Bild, um dich umzusehen';
     this.hud.prompt(h, a && (a.kind !== 'thing' || a.t.text));

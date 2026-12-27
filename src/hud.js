@@ -1,5 +1,6 @@
 // DOM interface: visor read-outs, build bar, research, machine and pause panels.
 import { ORE_TECH, PASSIVE, ITEMS, BUILDINGS, TECHS, RECIPES, REPAIRS, EXTENSIONS, JOBS } from './data.js';
+import { ACTIONS } from './controls.js';
 const $ = s => document.querySelector(s);
 const STATUS = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' };
 
@@ -9,7 +10,7 @@ export class Hud {
     $('.cells').innerHTML = '<i></i>'.repeat(10); this.stockEls = {};
     $('#bar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.dataset.t ? game.select(b.dataset.t) : game.key('KeyQ'); });
     $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) game.command(b.dataset.do, b.dataset.arg); });
-    $('#panel').addEventListener('input', e => { if (e.target.dataset.set) game.setting(e.target.dataset.set, e.target.value); });
+    $('#panel').addEventListener('input', e => { if (e.target.dataset.set) game.setting(e.target.dataset.set, e.target.type === 'checkbox' ? e.target.checked : e.target.value); });
   }
   set(sel, html) { if (this.cache[sel] === html) return; this.cache[sel] = html; $(sel).innerHTML = html; }
   img(id) { return `<img src="${this.icons[id]}" alt="">`; }
@@ -20,16 +21,16 @@ export class Hud {
 
   bar() {
     const g = this.g, f = g.factory, all = g.buildList(), list = g.input.touch ? all : all.slice(0, 13); if (g.build && !list.includes(g.build)) list.push(g.build); // the rest is in the catalogue
-    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n > 12 ? 'Q' : n < 10 ? (n + 1) % 10 : ['ß', '´', 'ü'][n - 10]}</span>${this.img(t)}</button>`).join('') + (g.input.touch || all.length < 14 || g.build ? '' : '<button data-t="" class="more" title="Alle Gebäude"><span>Q</span><b>alle</b></button>'));
+    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n > 12 ? g.input.name('KeyQ') : n < 10 ? (n + 1) % 10 : ['ß', '´', 'ü'][n - 10]}</span>${this.img(t)}</button>`).join('') + (g.input.touch || all.length < 14 || g.build ? '' : '<button data-t="" class="more" title="Alle Gebäude"><span>' + g.input.name('KeyQ') + '</span><b>alle</b></button>'));
     let hint = '';
-    if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>R</kbd> oder Mausrad dreht, <kbd>Rechtsklick</kbd> beendet`}`; } else if (g.removing) hint = '<b>Abbau</b><br>Klick auf ein Gebäude reißt es ab. Du bekommst alles Material zurück.' + (g.input.touch ? '' : ' <kbd>X</kbd> beendet.');
+    if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>${g.input.name('KeyR')}</kbd> oder Mausrad dreht, <kbd>${g.prefs.swap ? 'Linksklick' : 'Rechtsklick'}</kbd> beendet`}`; } else if (g.removing) hint = '<b>Abbau</b><br>Klick auf ein Gebäude reißt es ab. Du bekommst alles Material zurück.' + (g.input.touch ? '' : ` <kbd>${g.input.name('KeyX')}</kbd> beendet.`);
     this.set('#hint', hint);
   }
   update() {
     const g = this.g, f = g.factory, p = g.player, pct = Math.ceil(p.battery / p.max * 100);
     const goal = g.goal, [a, n] = goal.progress(g);
     if (this.goalWas !== goal) { this.goalWas = goal; this.goalOpen = g.t + 14; } $('#goal').classList.toggle('open', this.goalOpen > g.t);
-    this.set('#goal h2', goal.title); this.set('#goal p', (g.input.touch && goal.touch) || goal.text); this.touchUi(); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
+    this.set('#goal h2', goal.title); this.set('#goal p', this.text((g.input.touch && goal.touch) || goal.text)); this.touchUi(); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
     this.set('#bat b', `${pct} %`); const on = Math.ceil(pct / 10); if (this.cache.cells !== on) { this.cache.cells = on; document.querySelectorAll('.cells i').forEach((e, k) => e.classList.toggle('on', k < on)); }
     $('#energy').classList.toggle('low', pct <= 15); $('#energy').classList.toggle('charging', !!p.charging && pct < 100); $('#visor').classList.toggle('low', g.state === 'play' && (!g.flags.charged || pct <= 10));
     const pw = f.power; this.set('#grid', f.gridOn ? `Netz ${Math.round(pw.demand)} von ${Math.round(pw.supply)} kW${pw.ratio < 0.99 ? ', überlastet!' : ''}${pw.cap ? `, Speicher ${Math.round(pw.stored / pw.cap * 100)} %` : ''}` : ''); $('#grid').classList.toggle('bad', f.gridOn && pw.ratio < 0.99);
@@ -53,25 +54,37 @@ export class Hud {
   panel(id, html, cls = '') { this.panelId = id; const p = $('#panel'); p.hidden = !id; p.className = cls; if (id) { this.cache['#panel'] = html; p.innerHTML = html; } }
   menu(hasSave) {
     this.panel('menu', `<div><h1>Core<br>Factory</h1><p>Du bist K-17, ein vergessener Roboter in einer vergessenen Fabrik. Heute Nacht zieht ein Gewitter auf.</p>
-      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}<button class="btn alt" data-do="help">Steuerung</button></div>`, 'menu');
+      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}<button class="btn alt" data-do="controls">Steuerung</button></div>`, 'menu');
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
-  keysHtml() {
-    if (this.g.input.touch) return `<div class="keys">${[['Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], ['Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Halle', 'das Fabrikgebäude restaurieren und erweitern'], ['Ziel oben links', 'antippen zeigt die Beschreibung']].map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
-    return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['Q', 'alle Gebäude mit Erklärung'], ['G', 'Halle restaurieren und erweitern'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
+  text(s) { return s.replace(/\{(\w+)\}/g, (_, a) => this.g.input.name(a)); } // {KeyT} becomes the key the player chose
+  // Controls: every key can be clicked and replaced; phones get their own options
+  controls({ wait, note } = {}) {
+    const g = this.g, s = g.prefs, touch = g.input.touch, top = this.panelId === 'controls' ? $('#panel .card')?.scrollTop : 0;
+    const range = (k, name, a, b, st) => `<label class="row"><span>${name}</span><input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-set="${k}"></label>`;
+    const check = (k, name) => `<label class="row"><input type="checkbox" data-set="${k}"${s[k] ? ' checked' : ''}><span>${name}</span></label>`;
+    const rows = list => `<div class="keys">${list.map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
+    const m = s.swap ? ['Rechtsklick', 'Linksklick'] : ['Linksklick', 'Rechtsklick'];
+    const body = touch
+      ? `<button class="btn" data-do="arrange">Knöpfe verschieben</button>${range('size', 'Knopfgröße', 0.8, 1.2, 0.05)}${range('alpha', 'Deckkraft der Knöpfe', 0.3, 1, 0.05)}${range('sens', 'Blicktempo', 0.3, 2.5, 0.1)}${check('lefty', 'Für Linkshänder spiegeln')}${check('inv', 'Hoch und runter beim Umsehen umkehren')}
+        <h2>So geht es</h2>${rows([[s.lefty ? 'Rechter Daumen' : 'Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], [s.lefty ? 'Links wischen' : 'Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Halle', 'das Fabrikgebäude restaurieren und erweitern'], ['Ziel oben', 'antippen zeigt die Beschreibung']])}`
+      : `<p>Klick auf eine Taste und drück dann die neue. Auch die mittlere und die seitlichen Maustasten gehen.</p><div class="binds">${Object.entries(ACTIONS).map(([a, n]) => `<button data-do="bind" data-arg="${a}"${wait === a ? ' class="wait"' : ''}>${wait === a ? 'Taste drücken …' : g.input.name(a)}</button><span>${n}</span>`).join('')}</div>
+        <h2>Maus und Laufen</h2>${range('sens', 'Mausempfindlichkeit', 0.3, 2.5, 0.1)}${check('inv', 'Hoch und runter beim Umsehen umkehren')}${check('swap', 'Linke und rechte Maustaste tauschen')}${check('wheel', 'Drehrichtung am Mausrad umkehren')}${check('run', 'Rennen: einmal drücken statt halten')}
+        <h2>Fest belegt</h2>${rows([['1 bis 0, ß, ´, ü', 'Gebäude wählen'], [m[0], 'bauen'], [m[1], 'Bauen beenden'], ['Mausrad', 'Gebäude drehen'], ['Esc', 'Pause']])}`;
+    this.panel('controls', `<div class="card"><h1>Steuerung</h1>${body}<div class="foot"><p>${note || (wait ? 'Esc bricht ab.' : '')}</p><button class="btn" data-do="back">Zurück</button><button class="btn alt" data-do="reset-controls">Zurücksetzen</button></div></div>`);
+    $('#panel .card').scrollTop = top || 0;
   }
-  help(back) { this.panel('help', `<div class="card"><h1>Steuerung</h1>${this.keysHtml()}<button class="btn" data-do="${back}">Zurück</button></div>`); }
   pause(s) {
-    this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><h2>Einstellungen</h2>
-      <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label><label class="row"><span>Blicktempo</span><input type="range" min=".3" max="2.5" step=".1" value="${s.sens}" data-set="sens"></label>
+    this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><button class="btn alt" data-do="controls">Steuerung anpassen</button><h2>Einstellungen</h2>
+      <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label>
       <label class="row"><span>Musik</span><input type="range" min="0" max="1" step=".05" value="${s.music}" data-set="music"></label>
-      <label class="row"><span>Grafik</span><select data-set="q">${['Einfach', 'Mittel', 'Hoch'].map((n, k) => `<option value="${k}"${s.q === k ? ' selected' : ''}>${n}</option>`).join('')}</select><small>gilt nach dem Neuladen</small></label><h2>Steuerung</h2>${this.keysHtml()}</div>`);
+      <label class="row"><span>Grafik</span><select data-set="q">${['Einfach', 'Mittel', 'Hoch'].map((n, k) => `<option value="${k}"${s.q === k ? ' selected' : ''}>${n}</option>`).join('')}</select><small>gilt nach dem Neuladen</small></label></div>`);
   }
   lab() {
     const f = this.g.factory, sel = this.sel ||= Object.keys(TECHS).find(t => f.techState(t) === 'open') || 'press', t = TECHS[sel], st = f.techState(sel);
     const node = id => { const q = TECHS[id], s = f.techState(id); return `<button class="tech ${s}${id === sel ? ' sel' : ''}" style="grid-column:${q.x + 1};grid-row:${q.y + 1}" data-do="tech" data-arg="${id}"><b>${q.name}</b><span>${s === 'done' ? '<i>erforscht</i>' : s === 'active' ? `<i>${Math.floor(f.research.t / q.time * 100)} %</i>` : this.cost(q.cost)}</span></button>`; };
     const need = (t.req || []).filter(r => !f.tech.has(r)).map(r => TECHS[r].name).join(' und ');
-    const html = `<div class="card lab"><h1>Forschungspult</h1><p>${f.tech.size} von ${Object.keys(TECHS).length} erforscht</p><div class="tree">${Object.keys(TECHS).map(node).join('')}</div><div class="detail"><div><b>${t.name}</b><p>${t.desc}</p>${need ? `<p>Zuerst nötig: ${need}</p>` : ''}</div><div>
+    const html = `<div class="card lab"><h1>Forschungspult</h1><p>${f.tech.size} von ${Object.keys(TECHS).length} erforscht</p><div class="tree">${Object.keys(TECHS).map(node).join('')}</div><div class="detail"><div><b>${t.name}</b><p>${this.text(t.desc)}</p>${need ? `<p>Zuerst nötig: ${need}</p>` : ''}</div><div>
       ${st === 'open' ? `<button class="btn" data-do="research" data-arg="${sel}"${f.research || !f.canPay(t.cost) ? ' disabled' : ''}>${f.research ? 'Pult ist beschäftigt' : f.canPay(t.cost) ? 'Erforschen' : 'Material fehlt'}</button>` : ''}<button class="btn alt" data-do="resume">Schließen</button></div></div></div>`;
     if (this.panelId !== 'lab') return this.panel('lab', html);
     if (this.cache['#panel'] !== html) { const s = $('.tree').scrollLeft, y = $('.card').scrollTop, had = document.activeElement?.dataset?.arg; this.panel('lab', html); $('.tree').scrollLeft = s; $('.card').scrollTop = y; if (had) $(`.tech[data-arg="${had}"]`)?.focus(); }
