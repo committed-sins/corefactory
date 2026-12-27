@@ -4,8 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>CoreFactory</title>
-<meta name="claude:search" content="First-person factory-building game in German. You are K-17, a forgotten robot woken by a lightning strike in an abandoned factory: restore the power, recharge, then build conveyor belts, drills, furnaces and assemblers, research new technology and explore outside. 3D, story-driven automation game in the browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314110d'/%3E%3Cpath d='M18 3 7 18h7l-2 11 13-16h-8z' fill='%23ffb84a'/%3E%3C/svg%3E">
+<meta name="claude:search" content="First-person factory-building game in German. You are K-17, a forgotten robot woken by a lightning strike in an abandoned factory: restore the power, recharge, then build conveyor belts, drills, furnaces and assemblers, research new technology and explore outside. 3D, story-driven automation game in the browser, for mouse and keyboard or a phone in landscape.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314110d'/%3E%3Cpath d='M18 3 7 18h7l-2 11 13-16h-8z' fill='%23ff8a3c'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14110d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./src/style.css">
 <script type="importmap">
   { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
@@ -24,10 +29,13 @@
   <nav id="bar"></nav>
   <div id="hint"></div>
 </div>
+<div id="stick"><i></i></div>
 <div id="touch">
-  <button id="tPause">II</button><button id="tLab">Forschung</button><button id="tDel">Abbau</button><button id="tBuild">Bauen</button>
-  <button id="tRot">Drehen</button><button id="tFire">Setzen</button><button id="tJump">Sprung</button><button id="tUse">E</button>
+  <button id="tPause" aria-label="Pause">II</button><button id="tLab">Forschung</button><button id="tHall">Halle</button><button id="tDel">Abriss</button><button id="tBuild">Bauen</button>
+  <button id="tRot">Drehen</button><button id="tDone">Fertig</button><button id="tJump">Sprung</button><button id="tAct"><span>Benutzen</span></button>
 </div>
+<div id="arrange" hidden><p>Zieh die Knöpfe dorthin, wo sie dir passen.</p><button class="btn" data-a="done">Fertig</button><button class="btn alt" data-a="reset">Zurücksetzen</button></div>
+<div id="turn">Dreh dein Handy ins Querformat</div>
 <div id="toasts"></div>
 <div id="say"></div>
 <div id="fade"></div><div id="flash"></div>

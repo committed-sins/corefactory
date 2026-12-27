@@ -13,7 +13,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # Windows may map .js to text/plain in the registry, which breaks ES modules.
     extensions_map = {
         **http.server.SimpleHTTPRequestHandler.extensions_map,
-        ".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8",
+        ".js": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".html": "text/html; charset=utf-8",
     }
 
     def end_headers(self):

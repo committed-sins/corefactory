@@ -1,0 +1,11 @@
+{
+  "name": "CoreFactory",
+  "short_name": "CoreFactory",
+  "lang": "de",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#14110d",
+  "theme_color": "#14110d",
+  "icons": [{ "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314110d'/%3E%3Cpath d='M18 3 7 18h7l-2 11 13-16h-8z' fill='%23ff8a3c'/%3E%3C/svg%3E", "sizes": "any", "type": "image/svg+xml" }]
+}
