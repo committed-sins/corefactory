@@ -1,6 +1,6 @@
 # CoreFactory auf dem Server betreiben
 
-Zieladresse ist **https://cf.highgroup.at**. Das Spiel besteht nur aus statischen Dateien: Ein kleiner nginx-Container liefert sie aus, gerechnet wird im Browser.
+Zieladresse ist **https://corefactory.highgroup.at**, die Kurzadresse https://cf.highgroup.at leitet dorthin weiter. Das Spiel besteht nur aus statischen Dateien: Ein kleiner nginx-Container liefert sie aus, gerechnet wird im Browser.
 
 ```text
 /opt/highgroup/
@@ -36,7 +36,7 @@ docker inspect -f '{{.State.Health.Status}}' corefactory     # erwartet: healthy
 systemctl enable --now corefactory-update.timer
 ```
 
-Der DNS-Eintrag für `cf.highgroup.at` muss auf den Server zeigen, bevor Caddy ein Zertifikat holen kann. Danach `deploy/corefactory.caddy` nach `/opt/highgroup/caddy/conf/sites/` kopieren und neu laden:
+Die DNS-Einträge für `corefactory.highgroup.at` und `cf.highgroup.at` müssen auf den Server zeigen, bevor Caddy Zertifikate holen kann. Danach `deploy/corefactory.caddy` nach `/opt/highgroup/caddy/conf/sites/` kopieren und neu laden:
 
 ```bash
 cd /opt/highgroup/caddy
