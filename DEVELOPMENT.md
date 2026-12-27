@@ -18,6 +18,7 @@ Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Ste
 | `src/machines.js` | Maschinen-, Band- und Materialmodelle (Instancing), Bauvorschau, Symbole |
 | `src/world.js` | Halle, Hof, Gelände, Stadt, Kollisionen |
 | `src/gfx.js` | Prozedurale Texturen, Himmel, Regen, Partikel, Blitz |
+| `src/debris.js` | Gesteinsbrocken, die beim Abbau wegfliegen |
 | `src/player.js` | Bewegung, Akku, Roboterarm |
 | `src/main.js` | Spielablauf, Bauen, Benutzen, Zwischensequenzen, Licht und Tageszeit |
 | `src/hud.js`, `src/style.css`, `index.html` | Anzeige und Menüs |

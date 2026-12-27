@@ -6,6 +6,7 @@
 
 ![The factory hall at night](screenshots/halle-nacht.jpg)
 ![The yard at dusk](screenshots/hof-abend.jpg)
+![Mining iron ore by hand next to a drill](screenshots/erzabbau.jpg)
 
 ## Story
 
@@ -27,7 +28,7 @@ The first playable version runs in the browser. The game itself is in German. On
 python tools/serve.py --open
 ```
 
-Best played with mouse and keyboard. Touch controls exist but are basic. How it works inside: [DEVELOPMENT.md](DEVELOPMENT.md) (in German).
+Plays with mouse and keyboard, or on a phone in landscape: left thumb walks, right thumb looks, the big button does whatever fits. How it works inside: [DEVELOPMENT.md](DEVELOPMENT.md) (in German).
 
 Everything in the game is made by the program while it loads: models, textures, sky and sounds. Built with [Three.js](https://threejs.org), without a game engine.
 

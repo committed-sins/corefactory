@@ -5,7 +5,7 @@ const STATUS = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang vo
 
 export class Hud {
   constructor(game, icons) {
-    this.g = game; this.icons = icons; this.cache = {}; this.fresh = new Set(); this.last = {}; this.panelId = null; this.sel = null;
+    this.g = game; this.icons = icons; this.cache = {}; this.fresh = new Set(); this.last = {}; this.panelId = null; this.sel = null; this.goalOpen = 0;
     $('.cells').innerHTML = '<i></i>'.repeat(10); this.stockEls = {};
     $('#bar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) game.select(b.dataset.t); });
     $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) game.command(b.dataset.do, b.dataset.arg); });
@@ -28,7 +28,8 @@ export class Hud {
   update() {
     const g = this.g, f = g.factory, p = g.player, pct = Math.ceil(p.battery / p.max * 100);
     const goal = g.goal, [a, n] = goal.progress(g);
-    this.set('#goal h2', goal.title); this.set('#goal p', goal.text); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
+    if (this.goalWas !== goal) { this.goalWas = goal; this.goalOpen = g.t + 14; } $('#goal').classList.toggle('open', this.goalOpen > g.t);
+    this.set('#goal h2', goal.title); this.set('#goal p', (g.input.touch && goal.touch) || goal.text); this.touchUi(); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
     this.set('#bat b', `${pct} %`); const on = Math.ceil(pct / 10); if (this.cache.cells !== on) { this.cache.cells = on; document.querySelectorAll('.cells i').forEach((e, k) => e.classList.toggle('on', k < on)); }
     $('#energy').classList.toggle('low', pct <= 15); $('#visor').classList.toggle('low', g.state === 'play' && (!g.flags.charged || pct <= 10));
     const pw = f.power; this.set('#grid', f.gridOn ? `Netz ${Math.round(pw.demand)} von ${Math.round(pw.supply)} kW${pw.ratio < 0.99 ? ', überlastet!' : ''}` : ''); $('#grid').classList.toggle('bad', f.gridOn && pw.ratio < 0.99);
@@ -40,6 +41,12 @@ export class Hud {
     this.bar();
     if (this.panelId === 'lab') this.lab(); else if (this.panelId === 'machine') this.machine();
   }
+  touchUi() { // which buttons a phone shows, and what the big one does right now
+    const g = this.g, c = document.body.classList, a = g.aim; c.toggle('core', g.factory.coreOn); c.toggle('building', !!g.build); c.toggle('placing', !!g.build || g.removing); c.toggle('tray', !!g.tray && !g.build && !g.removing);
+    if (!g.input.touch) return;
+    this.set('#tAct span', g.build ? (g.build === 'belt' ? 'Halten,<br>ziehen' : 'Setzen') : g.removing ? 'Abreißen' : a?.kind === 'ore' ? 'Abbauen' : a?.kind === 'machine' ? 'Öffnen' : 'Benutzen');
+    $('#tAct').classList.toggle('idle', !g.build && !g.removing && !a);
+  }
   prompt(html, hot) { this.set('#prompt', html); $('#cross').classList.toggle('hot', !!hot); }
   waypoint(x, y, dist, show) { const w = $('#wp'); w.style.display = show ? '' : 'none'; if (show) { w.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; this.set('#wp span', `${Math.round(dist)} m`); } }
 
@@ -50,13 +57,13 @@ export class Hud {
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
   keysHtml() {
-    if (this.g.input.touch) return '<p>Links wischen: laufen (ganz nach oben: rennen). Rechts wischen: umsehen. „E“ benutzt Dinge und baut Erz ab, solange du hältst. Zum Bauen unten ein Gebäude antippen, zielen und „Setzen“ drücken. Bei Förderbändern „Setzen“ halten und die Strecke ziehen.</p>';
+    if (this.g.input.touch) return `<div class="keys">${[['Linker Daumen', 'laufen, ganz nach vorne schieben: rennen'], ['Rechts wischen', 'umsehen'], ['Großer Knopf', 'benutzen, Maschine öffnen, auf Erz halten: von Hand abbauen'], ['Bauen', 'Gebäude aussuchen, zielen, großer Knopf setzt es'], ['Förderband', 'großen Knopf halten und dabei wischen, loslassen baut die Strecke'], ['Drehen, Fertig', 'Richtung ändern, Bauen beenden'], ['Abriss', 'Gebäude entfernen, Material kommt zurück'], ['Ziel oben links', 'antippen zeigt die Beschreibung']].map(([a, b]) => `<span><b>${a}</b></span><span>${b}</span>`).join('')}</div>`;
     return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
   }
   help(back) { this.panel('help', `<div class="card"><h1>Steuerung</h1>${this.keysHtml()}<button class="btn" data-do="${back}">Zurück</button></div>`); }
   pause(s) {
     this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><h2>Einstellungen</h2>
-      <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label><label class="row"><span>Mausempfindlichkeit</span><input type="range" min=".3" max="2.5" step=".1" value="${s.sens}" data-set="sens"></label>
+      <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label><label class="row"><span>Blicktempo</span><input type="range" min=".3" max="2.5" step=".1" value="${s.sens}" data-set="sens"></label>
       <label class="row"><span>Musik</span><select data-set="music"><option value="1"${s.music ? ' selected' : ''}>an</option><option value="0"${s.music ? '' : ' selected'}>aus</option></select></label>
       <label class="row"><span>Grafik</span><select data-set="q">${['Einfach', 'Mittel', 'Hoch'].map((n, k) => `<option value="${k}"${s.q === k ? ' selected' : ''}>${n}</option>`).join('')}</select><small>gilt nach dem Neuladen</small></label><h2>Steuerung</h2>${this.keysHtml()}</div>`);
   }

@@ -9,6 +9,7 @@ import { Player, Arm } from './player.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
+import { Debris } from './debris.js';
 import { GOALS } from './story.js';
 
 const SAVE = 'corefactory-save-v1', PREFS = 'corefactory-prefs-v1', DAY = 900; // seconds per day
@@ -25,12 +26,12 @@ class Game {
     this.canvas = document.getElementById('view');
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q > 0, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.autoClear = false; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
-    this.scale = 1; this.maxRatio = Math.min(devicePixelRatio || 1, [1, 1.35, 2][q]);
+    this.scale = 1; this.maxRatio = Math.min(devicePixelRatio || 1, [coarse ? 1.5 : 1, 1.35, 2][q]);
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0x000000, 0.004); this.cam = new THREE.PerspectiveCamera(72, 1, 0.08, 1400);
 
     this.mats = makeMaterials(); this.factory = new Factory(); this.sky = new Sky(this.scene);
     this.world = new World(this.scene, this.mats, this.factory, q); this.particles = new Particles(this.scene);
-    this.view = new MachineView(this.scene, this.mats, this.factory, this.world, this.particles);
+    this.debris = new Debris(this.scene, this.mats.rock); this.view = new MachineView(this.scene, this.mats, this.factory, this.world, this.particles, this.debris, this.cam.position);
     this.rain = makeRain({ hx: 24, hz: 16 }, ROOF_HOLES); this.scene.add(this.rain);
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x5a4a38, 1); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true;
@@ -55,7 +56,7 @@ class Game {
     const f = this.factory;
     f.grid.clear(); f.list.length = 0; Object.assign(f, { stock: {}, delivered: {}, made: {}, tech: new Set(), research: null, gridOn: false, coreOn: false }); f.changed();
     this.flags = {}; this.found = []; this.goalIx = 0; this.hour = 2; this.storm = 1; this.flash = 0; this.nextBolt = 5; this.played = 0; this.t = this.t || 0; this.acc = 0; this.saveT = 0; this.shadowTick = 0;
-    this.build = null; this.removing = false; this.dir = 0; this.drag = null; this.cells = null; this.mineT = 0; this.cine = null; this.open = null; this.last = 'belt';
+    this.build = null; this.removing = false; this.tray = false; this.dir = 0; this.drag = null; this.cells = null; this.mineT = 0; this.cine = null; this.open = null; this.last = 'belt';
     const p = this.player; p.pos.set(-19, 0, -11.6); p.vel.set(0, 0, 0); p.yaw = Math.PI; p.pitch = 0; p.battery = 14;
     this.world.lit = 0; this.world.coreGlow = 0; this.world.city = 0; this.world.fuse.visible = true; for (const l of this.world.logs) l.mesh.visible = true;
     if (this.hud) { this.hud.fresh.clear(); this.hud.stockEls = {}; this.hud.last = {}; this.hud.sel = null; document.getElementById('stock').replaceChildren(); this.hud.fade(0); this.hud.flash(0); this.hud.boot(''); this.hud.cine(false); }
@@ -96,9 +97,10 @@ class Game {
   }
 
   // ---------- states ----------
-  resume() { this.state = 'play'; this.open = null; this.hud.panel(null); this.hud.show(true); this.input.lock(); }
+  toggleTray() { if (this.state === 'play' && this.factory.coreOn) { this.tray = !this.tray; this.audio.play('ui'); } }
+  resume() { if (this.input.touch) this.input.fullscreen(); this.input.use = false; this.state = 'play'; this.open = null; this.hud.panel(null); this.hud.show(true); this.input.lock(); }
   pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); }
-  panel(fn) { this.state = 'panel'; this.drag = null; this.build = null; this.input.fire = false; this.input.unlock(); fn(); this.audio.play('ui'); }
+  panel(fn) { this.state = 'panel'; this.drag = null; this.build = null; this.tray = false; this.input.fire = false; this.input.unlock(); fn(); this.audio.play('ui'); }
   command(cmd, arg) {
     this.audio.start(); this.audio.play('ui'); const f = this.factory;
     switch (cmd) {
@@ -117,7 +119,7 @@ class Game {
   }
   start() {
     try { localStorage.removeItem(SAVE); } catch { /* ignore */ }
-    this.reset(); this.state = 'cine'; this.hud.panel(null); this.hud.show(false); this.hud.cine(true); this.input.lock(); this.cine = { id: 'intro', t: 0, cap: -1 }; this.skip = false;
+    this.reset(); this.state = 'cine'; this.hud.panel(null); this.hud.show(false); this.hud.cine(true); this.input.lock(); this.input.fullscreen(); this.cine = { id: 'intro', t: 0, cap: -1 }; this.skip = false;
   }
   event(ev, id) {
     if (ev !== 'tech') return;
@@ -139,7 +141,7 @@ class Game {
       case 'KeyE': this.interact(); break;
       case 'KeyR': this.rotate(1); break;
       case 'KeyB': this.select(this.build ? null : this.last); break;
-      case 'KeyX': if (this.factory.coreOn) { this.build = null; this.drag = null; this.removing = !this.removing; this.audio.play('ui'); } break;
+      case 'KeyX': if (this.factory.coreOn) { this.build = null; this.drag = null; this.tray = false; this.removing = !this.removing; this.audio.play('ui'); } break;
       case 'KeyT': if (this.factory.coreOn) this.panel(() => this.hud.lab()); else this.hud.toast('Das Forschungspult braucht erst Strom und den Kern', true); break;
       case 'KeyJ': this.panel(() => this.hud.tapes(LOGS, this.found)); break;
       case 'KeyF': this.lampOn = !this.lampOn; this.audio.play('ui'); break;
@@ -148,7 +150,7 @@ class Game {
   }
   select(t) {
     if (this.state !== 'play' || (t && !this.factory.coreOn)) return;
-    this.build = t && t !== this.build ? t : null; if (this.build) { this.last = t; this.hud.fresh.delete(t); } this.removing = false; this.drag = null; this.audio.play('ui');
+    this.build = t && t !== this.build ? t : null; if (this.build) { this.last = t; this.hud.fresh.delete(t); } this.removing = false; this.drag = null; this.tray = false; this.audio.play('ui');
   }
   rotate(d) { if (!this.build) return; if (this.drag) this.drag.flip = !this.drag.flip; else this.dir = (this.dir - d + 4) % 4; this.audio.play('ui'); }
   secondary() { if (this.drag) this.drag = null; else { this.build = null; this.removing = false; } }
@@ -223,9 +225,12 @@ class Game {
   interact() { const l = this.aim; if (!l) return; if (l.kind === 'thing' && l.t.text) l.t.use(); else if (l.kind === 'thing') { this.hud.toast(l.t.note, true); this.audio.play('no'); } else if (l.kind === 'machine') { this.open = l.e; this.panel(() => this.hud.machine()); } }
   powerOn() { this.factory.gridOn = true; this.audio.play('lever'); this.audio.play('power'); this.powerT = 0; this.particles.emit(1, 23.3, 2, -5); }
   mine(dt) {
-    const l = this.aim; if (!l || l.kind !== 'ore' || this.build || this.removing || !(this.input.use || this.input.fire)) { this.mineT = 0; return; }
-    if (!this.factory.has(ORE_TECH[l.ore])) return;
-    this.mineT += dt; if (this.mineT < 0.6) return; this.mineT = 0; this.factory.add(l.ore); this.player.act = 1; this.audio.play('mine'); for (let k = 0; k < 6; k++) this.particles.emit(k % 2 ? 1 : 2, l.x, 0.1, l.z, this.bright);
+    const l = this.aim, p = this.player; p.mining = !!l && l.kind === 'ore' && !this.build && !this.removing && (this.input.use || this.input.fire) && this.factory.has(ORE_TECH[l.ore]);
+    if (!p.mining) { this.mineT = 0; return; }
+    const y = 0.22; if (Math.random() < dt * 22) this.particles.emit(Math.random() < 0.3 ? 1 : 2, l.x, y, l.z, this.bright * 0.7, [0.75, 0.6, 0.48]); if (Math.random() < dt * 9) this.debris.emit(l.ore, l.x, y, l.z, 1, 1.6, 0.05);
+    this.mineT += dt; if (this.mineT < 0.6) return; this.mineT = 0;
+    const broke = this.world.mineRock(key(toCell(l.x), toCell(l.z))); this.factory.add(l.ore, broke ? 4 : 1); p.act = 1; p.jolt = 0.012; this.audio.play(broke ? 'crumble' : 'mine');
+    this.debris.emit(l.ore, l.x, y, l.z, broke ? 14 : 4, broke ? 3 : 2.3, broke ? 0.2 : 0.11); this.debris.emit(l.ore, l.x, y, l.z, broke ? 4 : 1, 2.2, 0.17, p.pos); for (let k = 0; k < (broke ? 14 : 4); k++) this.particles.emit(2, l.x + (Math.random() - 0.5) * 0.5, y, l.z + (Math.random() - 0.5) * 0.5, this.bright * 0.7, [0.75, 0.6, 0.48]);
   }
 
   // ---------- main update ----------
@@ -257,7 +262,7 @@ class Game {
     if (this.cine) this.playCine(dt);
     this.view.showGhost(this.build, this.cells || []); this.view.showMark(this.removing && this.state === 'play' ? this.aimMachine(9) : null);
 
-    this.light(dt); this.view.update(this.t, running ? dt : 0, this.bright); this.particles.update(dt); this.world.update(this.t, dt, this.night, this.sky.u.horizon.value);
+    this.light(dt); this.view.update(this.t, running ? dt : 0, this.bright); this.particles.update(dt); this.debris.update(dt); this.world.update(this.t, dt, this.night, this.sky.u.horizon.value);
     this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0 && this.state !== 'menu') { this.hudT = 0.1; this.hud.update(); }
     if (this.state === 'play') this.waypoint();
     let near = 0; for (const e of f.list) if (e.active && BUILDINGS[e.type].power) near += 1 / (1 + ((e.x - this.cam.position.x) ** 2 + (e.z - this.cam.position.z) ** 2) / 40);
@@ -265,8 +270,8 @@ class Game {
   }
 
   showPrompt() {
-    const a = this.aim, k = '<kbd>E</kbd>'; let h = '';
-    if (this.cells) { const bad = this.cells.find(c => !c.ok); h = bad ? `<em>${bad.why}</em>` : ''; } else if (a?.kind === 'thing') h = a.t.text ? `${k} ${a.t.text}` : `<small>${a.t.note}</small>`; else if (a?.kind === 'machine') { const s = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' }[a.e.status]; h = `<b>${BUILDINGS[a.e.type].name}</b>, ${s}<small>${k} öffnen</small>`; } else if (a?.kind === 'ore') h = this.factory.has(ORE_TECH[a.ore]) ? `<b>${ITEMS[a.ore].name}</b><small>${k} halten: von Hand abbauen</small>` : `<b>${ITEMS[a.ore].name}</b><small>Dafür fehlt noch der Bohrkopf</small>`;
+    const a = this.aim, k = this.input.touch ? '' : '<kbd>E</kbd>'; let h = '';
+    if (this.cells) { const bad = this.cells.find(c => !c.ok); h = bad ? `<em>${bad.why}</em>` : ''; } else if (a?.kind === 'thing') h = a.t.text ? `${k} ${a.t.text}` : `<small>${a.t.note}</small>`; else if (a?.kind === 'machine') { const s = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' }[a.e.status]; h = `<b>${BUILDINGS[a.e.type].name}</b>, ${s}${this.input.touch ? '' : `<small>${k} öffnen</small>`}`; } else if (a?.kind === 'ore') h = this.factory.has(ORE_TECH[a.ore]) ? `<b>${ITEMS[a.ore].name}</b><small>${k || 'Knopf'} halten: von Hand abbauen</small>` : `<b>${ITEMS[a.ore].name}</b><small>Dafür fehlt noch der Bohrkopf</small>`;
     if (!this.input.touch && !this.input.locked && !this.input.noLock) h = 'Klick ins Bild, um dich umzusehen';
     this.hud.prompt(h, a && (a.kind !== 'thing' || a.t.text));
   }
@@ -340,8 +345,8 @@ class Game {
   }
 
   render() {
-    const r = this.renderer; this.shadowTick++; r.shadowMap.needsUpdate = this.quality === 2 || this.shadowTick % 2 === 0; r.setClearColor(0x000000, 1); r.clear(); r.render(this.scene, this.cam);
-    const vis = this.state !== 'menu' && !this.cine; this.arm.update(this.player, 1 / 60, this.bright * 0.9 + this.lamp.intensity / 260, this.removing ? 0xff5030 : this.build ? 0x4fffb8 : 0xffb84a, vis, this.scene.environment);
+    const r = this.renderer; this.shadowTick++; r.shadowMap.needsUpdate = this.shadowTick % [4, 2, 1][this.quality] === 0; r.setClearColor(0x000000, 1); r.clear(); r.render(this.scene, this.cam);
+    const vis = this.state !== 'menu' && !this.cine; this.arm.update(this.player, 1 / 60, this.bright * 0.9 + this.lamp.intensity / 260, this.removing ? 0xff3020 : this.build ? 0x4fffb8 : 0xff9a4a, vis, this.scene.environment);
     if (this.arm.up > 0.02 && this.state !== 'menu') { r.shadowMap.needsUpdate = false; r.clearDepth(); r.render(this.arm.scene, this.arm.cam); }
   }
 }

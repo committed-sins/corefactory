@@ -97,8 +97,16 @@ export function makeMaterials() {
     const n = fbm(u, v, 8, 5, 91), f = fbm(u, v, 48, 3, 14), c = 118 + n * 90 + f * 60;
     o[0] = n + f * 0.7; o[1] = c; o[2] = c; o[3] = c * 0.96; o[4] = 0.96;
   });
+  const stone = surface(256, 7, (u, v, o) => { const n = fbm(u, v, 6, 5, 61), f = fbm(u, v, 32, 3, 62), c = 150 + n * 90 + f * 40; o[0] = n * 0.9 + f * 0.5; o[1] = o[2] = o[3] = c; o[4] = 0.72 + f * 0.25; });
+  // host rock with ore veins: [rock colour, ore colour, ore roughness, metalness, how much ore]
+  const veins = ([hr, hg, hb], [r, g, b], ro, metalness, much) => std(surface(256, 6, (u, v, o) => {
+    const n = fbm(u, v, 6, 5, 61), f = fbm(u, v, 32, 3, 62), warp = fbm(u, v, 3, 4, 90), line = Math.abs(fbm(u, v, 4, 4, 33) - 0.5) + (f - 0.5) * 0.05;
+    const ore = Math.max(smooth(0.075 * much, 0.03 * much, line), smooth(0.66 - much * 0.06, 0.72 - much * 0.06, warp)), k = 0.55 + n * 0.6 + f * 0.3, q = 0.6 + f * 0.85;
+    o[0] = n * 0.9 + f * 0.5 - ore * 0.12; o[1] = lerp(hr * k, r * q, ore); o[2] = lerp(hg * k, g * q, ore); o[3] = lerp(hb * k, b * q, ore); o[4] = lerp(0.92, ro, ore);
+  }), { metalness });
   return {
-    concrete: std(concrete), brick: std(brick), sheet: std(sheet, { metalness: 0.35, side: THREE.DoubleSide }),
+    ores: { iron_ore: veins([112, 100, 94], [118, 70, 50], 0.6, 0.12, 0.95), copper_ore: veins([118, 112, 102], [62, 138, 110], 0.55, 0.1, 1), coal: veins([62, 60, 59], [26, 27, 31], 0.28, 0.05, 1.9), crystal: veins([98, 106, 118], [92, 168, 214], 0.2, 0.05, 0.7) },
+    rock: std(stone), concrete: std(concrete), brick: std(brick), sheet: std(sheet, { metalness: 0.35, side: THREE.DoubleSide }),
     painted: std(painted, { metalness: 0.45 }), ground: std(ground),
     glass: new THREE.MeshStandardMaterial({ color: 0x9fb8b4, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }),
   };
@@ -224,7 +232,7 @@ export class Particles {
     }));
     this.m.frustumCulled = false; scene.add(this.m);
   }
-  emit(kind, x, y, z, light = 1) { // 0 smoke, 1 spark, 2 dust
+  emit(kind, x, y, z, light = 1, tint = null) { // 0 smoke, 1 spark, 2 dust
     const i = this.i = (this.i + 1) % this.n, r = Math.random, k = i * 3;
     this.kind[i] = kind; this.p[k] = x; this.p[k + 1] = y; this.p[k + 2] = z;
     if (kind === 1) {
@@ -234,7 +242,7 @@ export class Particles {
     } else {
       const g = (kind === 0 ? 0.1 + r() * 0.08 : 0.28) * light;
       this.v[k] = (r() - 0.5) * 0.4 + (kind === 0 ? 0.35 : 0); this.v[k + 1] = kind === 0 ? 1.1 + r() * 0.5 : 0.3 + r() * 0.5; this.v[k + 2] = (r() - 0.5) * 0.4;
-      this.max[i] = kind === 0 ? 3 + r() * 1.5 : 0.9; this.base[k] = g; this.base[k + 1] = g * 0.95; this.base[k + 2] = g * 0.9;
+      this.max[i] = kind === 0 ? 3 + r() * 1.5 : 0.9; this.base[k] = g * (tint ? tint[0] : 1); this.base[k + 1] = g * (tint ? tint[1] : 0.95); this.base[k + 2] = g * (tint ? tint[2] : 0.9);
     }
     this.life[i] = this.max[i];
   }

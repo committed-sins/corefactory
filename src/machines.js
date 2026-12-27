@@ -3,20 +3,39 @@ import * as THREE from 'three';
 import { Geo } from './gfx.js';
 import { BUILDINGS, ITEMS } from './data.js';
 import { DX, DZ } from './factory.js';
+import { ORE_LOOK } from './world.js';
 
-const DARK = 0x2b3133, STEEL = 0x8c938f, YEL = 0xd79a1e, TEAL = 0x3f7f78, RED = 0xa8452c, CREAM = 0xcfc4a8, COPPER = 0xb4632c;
+const DARK = 0x2b3133, STEEL = 0x8c938f, YEL = 0xe0651f, TEAL = 0x3f7f78, RED = 0x7a2a20, CREAM = 0xcfc4a8, COPPER = 0xb4632c;
 
 // Models face +z (output side). `parts` are animated separately: anim(e, time, object).
+const smoothT = v => v * v * (3 - 2 * v);
+const ORE_TINT = Object.fromEntries(Object.entries(ORE_LOOK).map(([k, c]) => [k, new THREE.Color(c[0]).lerp(new THREE.Color(c[1]), 0.6).multiplyScalar(1.5)]));
+
 function models() {
   const base = g => { // common foot with a yellow output chute
     g.box(1.84, 0.16, 1.84, 0, 0.08, 0, DARK).box(0.8, 0.12, 0.3, 0, 0.3, 0.84, YEL).box(0.08, 0.3, 0.34, -0.4, 0.38, 0.82, YEL).box(0.08, 0.3, 0.34, 0.4, 0.38, 0.82, YEL);
     return g;
   };
   const m = {};
-  const drill = base(new Geo()); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) drill.box(0.14, 2, 0.14, a * 0.72, 1.1, b * 0.72, YEL, -b * 0.08, 0, a * 0.08);
-  drill.box(1.35, 0.5, 1.35, 0, 2.15, 0, TEAL).cyl(0.3, 0.36, 0.35, 0, 2.5, 0, DARK, 16).box(1.5, 0.08, 0.1, 0, 1.3, 0.75, DARK).box(1.5, 0.08, 0.1, 0, 1.3, -0.75, DARK).box(0.34, 0.5, 0.2, 0.45, 2.15, 0.7, STEEL).cyl(0.62, 0.7, 0.24, 0, 0.26, 0, DARK, 18);
-  const auger = new Geo().cyl(0.1, 0.1, 1.7, 0, 0, 0, STEEL, 10); for (let k = 0; k < 16; k++) auger.box(0.38, 0.05, 0.2, Math.sin(k * 0.8) * 0.2, -0.75 + k * 0.09, Math.cos(k * 0.8) * 0.2, STEEL, 0, k * 0.8 - Math.PI / 2, 0.2);
-  m.drill = { body: drill, parts: [{ geo: auger, anim: (e, t, o) => { o.position.y = 1.05 + Math.sin(e.spin * 0.35) * 0.1; o.rotation.y = e.spin * 1.4; } }] };
+  // drill rig: open frame, driven head on guide rails, feed conveyor lifting the ore to the chute
+  const drill = new Geo().box(1.84, 0.12, 0.26, 0, 0.06, 0.79, DARK).box(1.84, 0.12, 0.26, 0, 0.06, -0.79, DARK).box(0.26, 0.12, 1.4, 0.79, 0.06, 0, DARK).box(0.26, 0.12, 1.4, -0.79, 0.06, 0, DARK);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) drill.box(0.13, 2.2, 0.13, a * 0.7, 1.15, b * 0.7, YEL, -b * 0.1, 0, a * 0.1).box(0.3, 0.1, 0.3, a * 0.8, 0.15, b * 0.8, STEEL);
+  drill.box(1.35, 0.07, 0.08, 0, 1.25, -0.72, DARK).box(1.35, 0.07, 0.08, 0, 1.25, 0.68, DARK).box(1.5, 0.06, 0.06, 0, 0.72, -0.76, STEEL, 0, 0, 0.6);
+  for (const a of [-0.36, 0.36]) drill.box(0.08, 2, 0.12, a, 1.35, -0.12, STEEL);
+  drill.box(1.3, 0.16, 1.3, 0, 2.25, 0, YEL).box(0.6, 0.34, 0.5, 0, 2.45, -0.1, TEAL).cyl(0.1, 0.1, 0.5, 0.42, 2.42, 0.2, DARK, 10).cyl(0.035, 0.035, 1.5, 0.52, 1.7, -0.45, COPPER, 8, 0.15);
+  drill.box(0.5, 0.1, 0.85, 0, 0.27, 0.52, DARK, -0.3).box(0.06, 0.2, 0.9, -0.28, 0.33, 0.52, YEL, -0.3).box(0.06, 0.2, 0.9, 0.28, 0.33, 0.52, YEL, -0.3).box(0.46, 0.1, 0.3, 0.72, 0.95, -0.55, TEAL);
+  const bit = new Geo().cyl(0.085, 0.085, 1.25, 0, 0.1, 0, 0x6d7472, 10).cyl(0.13, 0.02, 0.26, 0, -0.62, 0, 0x4b5150, 8);
+  for (let k = 0; k < 30; k++) { const a = k * 0.55, y = -0.62 + k * 0.034, w = Math.min(1, 0.45 + k * 0.05); bit.box(0.17 * w, 0.025, 0.13, Math.sin(a) * 0.15 * w, y, Math.cos(a) * 0.15 * w, k % 5 ? 0x8c938f : 0xb9bfbc, 0, a - Math.PI / 2, 0.24); }
+  const stroke = e => { const p = Math.min(1, e.t / 2); return p < 0.62 ? smoothT(p / 0.62) : 1 - smoothT((p - 0.62) / 0.38); }; // down while cutting, up to clear the hole
+  const head = new Geo().box(0.95, 0.3, 0.42, 0, 0, 0, YEL).cyl(0.2, 0.24, 0.3, 0, 0.26, 0, DARK, 14).cyl(0.14, 0.14, 0.2, 0, -0.22, 0, STEEL, 12).box(0.16, 0.36, 0.3, -0.4, 0, 0, DARK).box(0.16, 0.36, 0.3, 0.4, 0, 0, DARK);
+  const hole = new Geo().cyl(0.36, 0.36, 0.02, 0, 0.03, 0, 0x120e0c, 14), rubble = new Geo(); for (let k = 0; k < 26; k++) { const a = k * 2.4, d = 0.42 + (k % 5) * 0.055, q = 0.07 + (k % 4) * 0.035; rubble.add(new THREE.DodecahedronGeometry(q, 0), Math.cos(a) * d, 0.05 + (0.62 - d) * 0.18, Math.sin(a) * d, [0xffffff, 0xc9c2ba, 0xa39a92][k % 3], k, a); }
+  const shake = e => (e.active ? Math.sin(e.spin * 9 + e.id) * 0.006 * stroke(e) : 0);
+  m.drill = { body: drill, parts: [
+    { geo: bit, anim: (e, t, o) => { o.position.set(shake(e), 1.12 - stroke(e) * 0.62, 0); o.rotation.y = -e.spin * 2.2; } },
+    { geo: head, anim: (e, t, o) => o.position.set(shake(e), 1.98 - stroke(e) * 0.62, shake(e)) },
+    { geo: hole, anim: () => {} },
+    { geo: rubble, ore: true, anim: () => {} },
+    { geo: new Geo().add(new THREE.IcosahedronGeometry(0.15, 0), 0, 0, 0, 0xffffff).add(new THREE.IcosahedronGeometry(0.1, 0), 0.13, -0.04, 0.05, 0xc9c2ba), ore: true, anim: (e, t, o) => { const p = (e.t / 2 - 0.6) / 0.4; if (p <= 0 || !e.active) { o.scale.setScalar(0); return; } o.position.set(0, 0.24 + p * 0.27, 0.2 + p * 0.68); o.rotation.set(p * 2, e.id, p); } }] };
 
   const furnace = base(new Geo()).box(1.6, 1.4, 1.45, 0, 0.86, -0.1, 0x8a5a44).box(1.7, 0.14, 1.55, 0, 1.6, -0.1, DARK).cyl(0.2, 0.26, 1, -0.45, 2.1, -0.45, DARK, 14).cyl(0.26, 0.26, 0.1, -0.45, 2.55, -0.45, STEEL, 14).box(0.95, 0.62, 0.1, 0, 0.98, 0.64, DARK).box(0.12, 1.1, 0.5, 0.86, 0.9, -0.1, STEEL).cyl(0.28, 0.28, 0.35, 0.4, 1.8, -0.3, TEAL, 16);
   m.furnace = { body: furnace, parts: [{ geo: new Geo().box(0.75, 0.42, 0.06, 0, 0, 0, 0xffffff), glow: 0xff6a1a, anim: (e, t, o) => { o.position.set(0, 0.98, 0.68); } }], smoke: [-0.45, 2.7, -0.45] };
@@ -25,12 +44,12 @@ function models() {
   m.press = { body: press, parts: [{ geo: new Geo().cyl(0.14, 0.14, 1, 0, 0.6, 0, STEEL, 12).box(0.95, 0.3, 0.8, 0, 0, 0, DARK).box(0.97, 0.08, 0.82, 0, -0.1, 0, YEL), anim: (e, t, o) => { o.position.y = 0.95 + Math.abs(Math.sin(e.spin * 0.5)) ** 0.5 * 0.55; } }] };
 
   const asm = base(new Geo()).box(1.7, 0.75, 1.7, 0, 0.5, 0, CREAM).box(1.72, 0.12, 1.72, 0, 0.72, 0, RED).cyl(0.42, 0.5, 0.2, 0, 0.97, -0.3, DARK, 18).box(0.7, 0.06, 0.5, 0, 0.92, 0.5, STEEL).box(0.3, 0.7, 0.2, -0.68, 1.2, -0.7, DARK);
-  m.assembler = { body: asm, parts: [{ geo: new Geo().cyl(0.17, 0.2, 0.5, 0, 0.25, 0, RED, 14).box(0.18, 0.8, 0.2, 0, 0.8, 0.12, RED, 0.3).box(0.15, 0.15, 0.75, 0, 1.12, 0.55, RED, 0.35).cyl(0.05, 0.05, 0.4, 0, 0.85, 0.85, STEEL, 8).box(0.24, 0.06, 0.1, 0, 0.66, 0.85, DARK), anim: (e, t, o) => { o.position.set(0, 1.02, -0.3); o.rotation.y = Math.sin(e.spin * 0.5) * 1.3; o.rotation.x = Math.max(0, Math.cos(e.spin)) * 0.07; } }] };
+  m.assembler = { body: asm, parts: [{ geo: new Geo().cyl(0.17, 0.2, 0.5, 0, 0.25, 0, YEL, 14).box(0.18, 0.8, 0.2, 0, 0.8, 0.12, YEL, 0.3).box(0.15, 0.15, 0.75, 0, 1.12, 0.55, YEL, 0.35).cyl(0.05, 0.05, 0.4, 0, 0.85, 0.85, STEEL, 8).box(0.24, 0.06, 0.1, 0, 0.66, 0.85, DARK), anim: (e, t, o) => { o.position.set(0, 1.02, -0.3); o.rotation.y = Math.sin(e.spin * 0.5) * 1.3; o.rotation.x = Math.max(0, Math.cos(e.spin)) * 0.07; } }] };
 
   const disp = base(new Geo()).box(1.5, 1.1, 1.3, 0, 0.7, -0.15, TEAL).box(1.6, 0.12, 1.4, 0, 1.3, -0.15, YEL).box(0.8, 0.55, 0.1, 0, 0.62, 0.52, DARK).cyl(0.35, 0.45, 0.3, 0, 1.5, -0.2, STEEL, 16);
   m.dispenser = { body: disp, parts: [{ geo: new Geo().box(0.5, 0.06, 0.03, 0, 0, 0, 0xffffff), glow: 0x4fffd0, anim: (e, t, o) => o.position.set(0, 1.08, 0.52) }] };
 
-  const gen = base(new Geo()).cyl(0.55, 0.55, 1.5, -0.25, 0.95, -0.05, 0x3b4346, 20, Math.PI / 2).cyl(0.58, 0.58, 0.08, -0.25, 0.95, -0.4, YEL, 20, Math.PI / 2).cyl(0.58, 0.58, 0.08, -0.25, 0.95, 0.35, YEL, 20, Math.PI / 2).cyl(0.16, 0.2, 1.1, -0.25, 1.85, -0.5, DARK, 14).box(0.5, 0.7, 1, 0.6, 0.5, -0.1, RED).box(0.5, 0.36, 0.06, -0.25, 0.8, 0.73, DARK);
+  const gen = base(new Geo()).cyl(0.55, 0.55, 1.5, -0.25, 0.95, -0.05, 0x3b4346, 20, Math.PI / 2).cyl(0.58, 0.58, 0.08, -0.25, 0.95, -0.4, YEL, 20, Math.PI / 2).cyl(0.58, 0.58, 0.08, -0.25, 0.95, 0.35, YEL, 20, Math.PI / 2).cyl(0.16, 0.2, 1.1, -0.25, 1.85, -0.5, DARK, 14).box(0.5, 0.7, 1, 0.6, 0.5, -0.1, TEAL).box(0.5, 0.36, 0.06, -0.25, 0.8, 0.73, DARK);
   m.generator = { body: gen, parts: [
     { geo: new Geo().add(new THREE.TorusGeometry(0.5, 0.07, 8, 24), 0, 0, 0, STEEL, 0, Math.PI / 2).box(0.06, 0.95, 0.08, 0, 0, 0, STEEL).box(0.06, 0.08, 0.95, 0, 0, 0, STEEL), anim: (e, t, o) => { o.position.set(0.9, 1.05, -0.1); o.rotation.x = e.spin * 1.6; } },
     { geo: new Geo().box(0.4, 0.26, 0.05, 0, 0, 0, 0xffffff), glow: 0xff7a22, anim: (e, t, o) => o.position.set(-0.25, 0.8, 0.76) }], smoke: [-0.25, 2.5, -0.5] };
@@ -66,14 +85,14 @@ function itemGeos() {
   g.circuit = new Geo().box(0.38, 0.03, 0.3, 0, 0.03, 0, 0x2f8f56).box(0.12, 0.05, 0.12, 0, 0.06, 0, 0x181a1c).box(0.05, 0.05, 0.08, 0.13, 0.06, 0.06, 0xd9b24a).box(0.05, 0.07, 0.05, -0.12, 0.07, -0.07, 0xc9d0d2);
   g.steel = new Geo().box(0.44, 0.04, 0.2, 0, 0.02, 0, 0x7f95a8).box(0.44, 0.14, 0.05, 0, 0.11, 0, 0x7f95a8).box(0.44, 0.04, 0.2, 0, 0.19, 0, 0x7f95a8);
   g.motor = new Geo().cyl(0.14, 0.14, 0.3, 0, 0.15, 0, 0xb84a30, 14, 0, Math.PI / 2).cyl(0.04, 0.04, 0.48, 0, 0.15, 0, 0xc9d0d2, 8, 0, Math.PI / 2).box(0.3, 0.05, 0.3, 0, 0.025, 0, 0x2b3133);
-  g.core_cell = new Geo().cyl(0.13, 0.13, 0.32, 0, 0.19, 0, 0x7dffe0, 14).cyl(0.16, 0.16, 0.06, 0, 0.04, 0, 0xd79a1e, 14).cyl(0.16, 0.16, 0.06, 0, 0.35, 0, 0xd79a1e, 14);
+  g.core_cell = new Geo().cyl(0.13, 0.13, 0.32, 0, 0.19, 0, 0x7dffe0, 14).cyl(0.16, 0.16, 0.06, 0, 0.04, 0, 0xe0651f, 14).cyl(0.16, 0.16, 0.06, 0, 0.35, 0, 0xe0651f, 14);
   return g;
 }
 
 function chevronTexture() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
   x.fillStyle = '#2a2b2b'; x.fillRect(0, 0, 128, 128); for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#303232' : '#262727'; x.fillRect(0, k * 16, 128, 15); }
-  x.strokeStyle = 'rgba(214,160,48,.55)'; x.lineWidth = 9; x.beginPath(); x.moveTo(40, 80); x.lineTo(64, 50); x.lineTo(88, 80); x.stroke();
+  x.strokeStyle = 'rgba(232,120,60,.6)'; x.lineWidth = 9; x.beginPath(); x.moveTo(40, 80); x.lineTo(64, 50); x.lineTo(88, 80); x.stroke();
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -124,8 +143,8 @@ class Pool {
 const LAMP = { ok: new THREE.Color(0.2, 2.4, 0.7), noinput: new THREE.Color(2.6, 1.5, 0.1), full: new THREE.Color(0.3, 0.9, 3), nopower: new THREE.Color(2.8, 0.15, 0.08), idle: new THREE.Color(0.25, 0.25, 0.25) };
 
 export class MachineView {
-  constructor(scene, mats, factory, world, particles) {
-    Object.assign(this, { scene, f: factory, world, particles, version: -1, cols: new Map(), smokeT: 0 });
+  constructor(scene, mats, factory, world, particles, debris, eye) {
+    Object.assign(this, { scene, f: factory, world, particles, debris, eye, version: -1, cols: new Map(), smokeT: 0 });
     this.paint = mats.painted;
     this.models = models(); this.itemGeo = {}; this.glowMats = [];
     for (const type in this.models) {
@@ -222,12 +241,15 @@ export class MachineView {
       root.position.set(e.x, 0.02, e.z); root.rotation.y = e.dir * Math.PI / 2; root.updateMatrix();
       e.heat = (e.heat || 0) + ((e.active ? 1 : 0) - (e.heat || 0)) * Math.min(1, dt * 1.5);
       for (const p of m.parts) {
-        o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); p.anim(e, t, o); o.updateMatrix(); o.matrix.premultiply(root.matrix);
-        p.pool.push(o.matrix, p.glow ? col.copy(p.col).multiplyScalar(0.06 + e.heat * (2.1 + Math.sin(t * 9 + e.id) * 0.35)) : undefined);
+        o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); p.anim(e, t, o); o.updateMatrix(); o.scale.setScalar(1); o.matrix.premultiply(root.matrix);
+        p.pool.push(o.matrix, p.glow ? col.copy(p.col).multiplyScalar(0.06 + e.heat * (2.1 + Math.sin(t * 9 + e.id) * 0.35)) : p.ore ? ORE_TINT[e.ore] : undefined);
       }
       if (e.type !== 'splitter' && e.type !== 'cross' && e.type !== 'solar') { o.position.set(e.type === 'mast' ? 0 : 0.78, e.type === 'mast' ? 4.75 : 0.5, e.type === 'mast' ? 0 : 0.9); o.rotation.set(0, 0, 0); o.updateMatrix(); o.matrix.premultiply(root.matrix); this.lamps.push(o.matrix, LAMP[e.status]); }
       if (m.smoke && e.active && puff) { const v = new THREE.Vector3(...m.smoke).applyMatrix4(root.matrix); this.particles.emit(0, v.x, v.y, v.z, light); }
-      if (e.type === 'drill' && e.active && Math.random() < dt * 5) this.particles.emit(2, e.x + (Math.random() - 0.5), 0.2, e.z + (Math.random() - 0.5), light);
+      if (e.type === 'drill' && e.active && e.t < 1.25 && (e.x - this.eye.x) ** 2 + (e.z - this.eye.z) ** 2 < 900) { // only nearby rigs throw dust and chips
+        const c = ORE_TINT[e.ore]; if (Math.random() < dt * 12) this.particles.emit(2, e.x + (Math.random() - 0.5) * 0.5, 0.12, e.z + (Math.random() - 0.5) * 0.5, light * 0.75, [0.45 + c.r, 0.42 + c.g, 0.4 + c.b]);
+        if (Math.random() < dt * 5) this.debris.emit(e.ore, e.x, 0.12, e.z, 1, 1.7, 0.08);
+      }
       if (e.type === 'assembler' && e.active && Math.random() < dt * 1.6) this.particles.emit(1, e.x, 1.1, e.z);
     }
     for (const k in this.items) this.items[k].end();
@@ -250,7 +272,7 @@ export class MachineView {
       ctx.putImageData(im, 0, 0); out[id] = cv.toDataURL();
     };
     for (const id in this.itemGeo) shot(id, [this.itemGeo[id]]);
-    for (const id in this.models) shot(id, [this.models[id].geo]);
+    for (const id in this.models) shot(id, id === 'drill' ? [this.models.drill.geo, this.models.drill.parts[0].g.clone().translate(0, 0.9, 0), this.models.drill.parts[1].g.clone().translate(0, 1.76, 0)] : [this.models[id].geo]);
     shot('belt', [this.belts[0].g.rails]);
     rt.dispose();
     return out;

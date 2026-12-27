@@ -47,7 +47,7 @@ export const BUILDINGS = {
   splitter: { name: 'Verteiler', cost: { plate: 4 }, h: 0.6, tech: 'splitter', desc: 'Teilt ein Band gleichmäßig auf bis zu drei Richtungen auf.' },
   cross: { name: 'Kreuzung', cost: { plate: 4 }, h: 0.6, tech: 'splitter', desc: 'Zwei Bänder kreuzen sich, ohne dass sich etwas vermischt.' },
   mast: { name: 'Strommast', cost: { plate: 4 }, h: 5, tech: 'outdoor', desc: 'Bringt Strom nach draußen. Versorgt 12 m rundherum, höchstens 20 m bis zum nächsten Mast.' },
-  assembler: { name: 'Montageroboter', cost: { iron_ingot: 10, plate: 15, wire: 10 }, power: 12, h: 2.2, tech: 'assembler', desc: 'Baut Teile aus mehreren Zutaten. Mit E wählst du das Rezept.' },
+  assembler: { name: 'Montageroboter', cost: { iron_ingot: 10, plate: 15, wire: 10 }, power: 12, h: 2.2, tech: 'assembler', desc: 'Baut Teile aus mehreren Zutaten. Schau ihn an und öffne ihn, um das Rezept zu wählen.' },
   dispenser: { name: 'Kernausgabe', cost: { plate: 10, wire: 10 }, power: 2, h: 1.7, tech: 'assembler', desc: 'Direkt an den Kern stellen: gibt ein Material aus dem Lager wieder aufs Band. 40 Stück bleiben immer für dich zum Bauen übrig.' },
   generator: { name: 'Kohlekraftwerk', cost: { plate: 20, gear: 10 }, power: -50, h: 2.2, tech: 'coal', desc: 'Verbrennt Kohle und liefert 50 kW. Braucht ein Band mit Kohle.' },
   blast: { name: 'Hochofen', cost: { plate: 20, gear: 10, circuit: 5 }, power: 18, h: 4.2, tech: 'steel', desc: 'Macht aus Eisenbarren und Kohle Stahl.' },

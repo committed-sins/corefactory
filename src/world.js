@@ -21,6 +21,32 @@ export function height(x, z) {
   return s * (n * 46 - 8 + f * 3) * (1 - south) - 22 * south + lookout;
 }
 
+const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
+// A lump of grey host rock with ore running through it in bands.
+export const ORE_LOOK = { iron_ore: [0x6b5a52, 0x96563a], copper_ore: [0x6a665c, 0x3f8a6e], coal: [0x2b2a2a, 0x121316], crystal: [0x59626e, 0x3c79a8] };
+export function rockGeo(variant, detail) {
+  const g = new THREE.IcosahedronGeometry(0.5, detail), p = g.attributes.position, col = [], uv = [], s = variant * 3.7 + 1;
+  const wave = (x, y, z) => Math.sin(x * 5.1 + s) * Math.sin(y * 6.3 + s * 2) * Math.sin(z * 4.7 + s * 3) + 0.5 * Math.sin(x * 11 + z * 9 + s) * Math.sin(y * 12 - s);
+  for (let k = 0; k < p.count; k++) { // displaced by position only, so shared corners stay closed
+    const x = p.getX(k), y = p.getY(k), z = p.getZ(k), d = 1 + wave(x, y, z) * 0.24, cut = Math.min(1, 0.4 / Math.max(0.01, Math.abs(x * Math.cos(s) + z * Math.sin(s)) * d)); // two flat broken faces
+    p.setXYZ(k, x * d * cut * 1.15, y * d * 0.78, z * d * cut);
+  }
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+  for (let k = 0; k < p.count; k += 3) { // veins come from the texture, projected along each face's main axis
+    A.fromBufferAttribute(p, k); B.fromBufferAttribute(p, k + 1).sub(A); D.fromBufferAttribute(p, k + 2).sub(A); B.cross(D); const ax = Math.abs(B.x), ay = Math.abs(B.y), az = Math.abs(B.z), j = 0.88 + 0.24 * Math.abs(Math.sin(k * 12.9 + s));
+    for (let q = k; q < k + 3; q++) { const [u, v] = ay > ax && ay > az ? [p.getX(q), p.getZ(q)] : ax > az ? [p.getZ(q), p.getY(q)] : [p.getX(q), p.getY(q)]; col.push(j, j, j); uv.push(u * 0.8 + s * 0.3, v * 0.8 + s * 0.7); }
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  return g;
+}
+function gemGeo() { // cluster of six-sided crystals
+  const g = new Geo();
+  for (const [x, z, h, r, rx, rz] of [[0, 0, 1.1, 0.15, 0, 0.05], [0.2, 0.05, 0.7, 0.11, 0.1, -0.4], [-0.18, 0.1, 0.62, 0.1, 0.3, 0.42], [0.02, -0.2, 0.5, 0.09, -0.5, 0.1], [0.1, 0.2, 0.36, 0.07, 0.6, -0.1]]) {
+    const q = new THREE.CylinderGeometry(r, r * 0.8, h, 6).translate(0, h / 2, 0), t = new THREE.ConeGeometry(r, r * 1.9, 6).translate(0, h + r * 0.95, 0); g.add(q, x, 0, z, 0xffffff, rx, 0, rz).add(t, x, 0, z, 0xffffff, rx, 0, rz);
+  }
+  return g.build();
+}
+
 export class World {
   constructor(scene, mats, factory, quality) {
     this.scene = scene; this.mats = mats; this.f = factory; this.quality = quality;
@@ -80,7 +106,7 @@ export class World {
         }
       }
       close(half);
-      for (const o of opens) for (const e of [o[0], o[1]]) put(steel, 0.35, o[2], e, o[2] / 2, 0xc79a2b, 0.65);
+      for (const o of opens) for (const e of [o[0], o[1]]) put(steel, 0.35, o[2], e, o[2] / 2, 0xd05c1e, 0.65);
       for (let a = -half; a <= half; a += 8) if (!opens.some(q => a > q[0] && a < q[1])) put(steel, 0.4, HY, a, HY / 2, RUST, 0.75);
     };
     wall(true, HZ + 0.2, HX, [[-6, 6, 6]]);
@@ -112,7 +138,7 @@ export class World {
     }
     for (const z of [-HZ + 0.4, HZ - 0.4]) steel.box(HX * 2, 0.4, 0.3, 0, 7.4, z, STEEL);
     // gantry crane and hanging hook
-    steel.box(0.7, 0.8, HZ * 2 - 0.8, -12, 7.9, 0, 0xc08a1e); steel.box(1.6, 0.7, 1.6, -12, 7.4, 8, 0x3b4346); steel.cyl(0.03, 0.03, 3, -12, 5.6, 8, 0x222222, 6); steel.box(0.35, 0.5, 0.25, -12, 4, 8, 0xc08a1e);
+    steel.box(0.7, 0.8, HZ * 2 - 0.8, -12, 7.9, 0, 0xd05c1e); steel.box(1.6, 0.7, 1.6, -12, 7.4, 8, 0x3b4346); steel.cyl(0.03, 0.03, 3, -12, 5.6, 8, 0x222222, 6); steel.box(0.35, 0.5, 0.25, -12, 4, 8, 0xd05c1e);
     // pipes along the north wall
     for (const [y, rad, c] of [[6.6, 0.22, 0x8a4c33], [6.05, 0.14, 0x4f6a63], [5.7, 0.1, 0x8b8578]]) steel.cyl(rad, rad, HX * 2 - 1, 0, y, -HZ + 0.5, c, 10, 0, Math.PI / 2);
     // lightning rod above the dock
@@ -150,7 +176,7 @@ export class World {
   buildInterior() {
     const g = new Geo(), M = 'painted';
     // dock
-    g.cyl(1, 1.05, 0.14, -19, 0.07, -13, 0x4a5254, 24).box(1.5, 2.7, 0.35, -19, 1.35, -13.85, 0x51605c).box(1.7, 0.3, 0.6, -19, 2.75, -13.7, 0xc08a1e);
+    g.cyl(1, 1.05, 0.14, -19, 0.07, -13, 0x4a5254, 24).box(1.5, 2.7, 0.35, -19, 1.35, -13.85, 0x51605c).box(1.7, 0.3, 0.6, -19, 2.75, -13.7, 0xd05c1e);
     for (const s of [-1, 1]) g.box(0.14, 0.14, 1, -19 + s * 0.85, 1.5, -13.4, 0x8a4c33).cyl(0.08, 0.08, 2.6, -19 + s * 0.6, 1.3, -14.1, 0xb4632c, 8);
     g.cyl(0.05, 0.05, 2, -19.9, 2.4, -14.7, 0xb4632c, 6, 0.5, 0.6);
     this.block(-20, -18, -16, -12); this.col(-19, -13.9, 1.7, 0.5, 3);
@@ -166,10 +192,10 @@ export class World {
       const r = rng(z + 20);
       for (let k = 0; k < 7; k++) { const y = [0.33, 1.18, 2.03][k % 3], h = 0.15 + r() * 0.3, zz = z - 0.75 + r() * 1.5; if (z === -5 && y > 1 && y < 2 && Math.abs(zz - z) < 0.45) continue; g.box(0.3 + r() * 0.2, h, 0.2 + r() * 0.2, -23.3, y + h / 2, zz, [0x5a6f68, 0x8a5a33, 0x44484a][k % 3], 0, r()); }
     }
-    this.fuse = new Geo().cyl(0.09, 0.09, 0.34, 0, 0, 0, 0xe8e2d0, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, -0.17, 0, 0, 0xc08a1e, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, 0.17, 0, 0, 0xc08a1e, 14, 0, Math.PI / 2).mesh(this.mats.painted);
+    this.fuse = new Geo().cyl(0.09, 0.09, 0.34, 0, 0, 0, 0xe8e2d0, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, -0.17, 0, 0, 0xd05c1e, 14, 0, Math.PI / 2).cyl(0.1, 0.1, 0.08, 0.17, 0, 0, 0xd05c1e, 14, 0, Math.PI / 2).mesh(this.mats.painted);
     this.fuse.position.copy(SPOTS.fuse).setY(1.29); this.fuse.rotation.y = 1.2; this.scene.add(this.fuse);
     // main switch
-    g.box(0.35, 1.9, 1.5, 23.75, 1.35, -5, 0x4f5f5a).box(0.1, 1.6, 1.2, 23.55, 1.4, -5, 0x2b3130).box(0.12, 0.25, 0.5, 23.5, 2.5, -5, 0xc08a1e);
+    g.box(0.35, 1.9, 1.5, 23.75, 1.35, -5, 0x4f5f5a).box(0.1, 1.6, 1.2, 23.55, 1.4, -5, 0x2b3130).box(0.12, 0.25, 0.5, 23.5, 2.5, -5, 0xd05c1e);
     this.col(23.75, -5, 0.5, 1.6, 2.4); this.block(22, 24, -6, -4);
     this.lever = new Geo().box(0.08, 0.9, 0.08, 0, 0.45, 0, 0x9a9a92).box(0.12, 0.16, 0.42, 0, 0.9, 0, 0xb3331f).mesh(this.mats.painted);
     this.lever.position.set(23.42, 1.35, -5); this.lever.rotation.z = 0.5; this.scene.add(this.lever); this.leverOn = 0;
@@ -188,7 +214,7 @@ export class World {
     clutter.forEach(([cx, cz], n) => {
       this.block(cx - 1, cx + 1, cz - 1, cz + 1);
       if (n === 0) return this.crate(g, cx, cz);
-      if (n % 3 === 0) for (const [a, b] of [[-0.4, -0.4], [0.45, -0.3], [0, 0.45]]) { const c = [0x8a3b24, 0x3d5a66, 0x9a7b2a][(n + (a > 0 ? 1 : 0)) % 3]; g.cyl(0.36, 0.36, 1.05, cx + a, 0.53, cz + b, c, 16).cyl(0.375, 0.375, 0.05, cx + a, 0.7, cz + b, c, 16).cyl(0.375, 0.375, 0.05, cx + a, 0.35, cz + b, c, 16); } else { this.crate(g, cx, cz, 1.3, 1.1, 0, r() * 0.3); if (n % 2) this.crate(g, cx + 0.1, cz, 0.8, 0.7, 1.1, r()); return; }
+      if (n % 3 === 0) for (const [a, b] of [[-0.4, -0.4], [0.45, -0.3], [0, 0.45]]) { const c = [0x8a3b24, 0x3d5a66, 0xa8562a][(n + (a > 0 ? 1 : 0)) % 3]; g.cyl(0.36, 0.36, 1.05, cx + a, 0.53, cz + b, c, 16).cyl(0.375, 0.375, 0.05, cx + a, 0.7, cz + b, c, 16).cyl(0.375, 0.375, 0.05, cx + a, 0.35, cz + b, c, 16); } else { this.crate(g, cx, cz, 1.3, 1.1, 0, r() * 0.3); if (n % 2) this.crate(g, cx + 0.1, cz, 0.8, 0.7, 1.1, r()); return; }
       this.col(cx, cz, 1.6, 1.6, 1.05);
     });
     // scrapped sister unit slumped against the wall
@@ -196,11 +222,11 @@ export class World {
     this.block(-10, -8, -16, -14); this.col(-9, -15.3, 1, 0.8, 1.1);
     // the core
     const cx = 1, cz = -9;
-    g.box(5.9, 0.5, 5.9, cx, 0.25, cz, 0x4a5254).cyl(2.1, 2.5, 0.7, cx, 0.85, cz, 0x59655f, 28).cyl(1.6, 1.9, 0.5, cx, 1.4, cz, 0xc08a1e, 28).cyl(1.9, 1.5, 0.9, cx, 6.1, cz, 0x59655f, 28).cyl(0.7, 0.9, 3.4, cx, 8.2, cz, 0x4a5254, 18);
+    g.box(5.9, 0.5, 5.9, cx, 0.25, cz, 0x4a5254).cyl(2.1, 2.5, 0.7, cx, 0.85, cz, 0x59655f, 28).cyl(1.6, 1.9, 0.5, cx, 1.4, cz, 0xd05c1e, 28).cyl(1.9, 1.5, 0.9, cx, 6.1, cz, 0x59655f, 28).cyl(0.7, 0.9, 3.4, cx, 8.2, cz, 0x4a5254, 18);
     for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + 0.39; g.cyl(0.09, 0.09, 4.4, cx + Math.cos(a) * 1.55, 3.8, cz + Math.sin(a) * 1.55, 0x8a4c33, 8); }
     for (let k = 0; k < 4; k++) for (const o of [-2, 0, 2]) {
       const a = k * Math.PI / 2, sx = Math.sin(a), sz = Math.cos(a), px = cx + sx * 2.75 + sz * o, pz = cz + sz * 2.75 - sx * o;
-      g.box(1.2, 0.5, 0.42, px, 0.62, pz, 0xc08a1e, 0, a).box(0.95, 0.3, 0.46, px, 0.58, pz, 0x0d0e0e, 0, a);
+      g.box(1.2, 0.5, 0.42, px, 0.62, pz, 0xd05c1e, 0, a).box(0.95, 0.3, 0.46, px, 0.58, pz, 0x0d0e0e, 0, a);
     }
     this.col(cx, cz, 5.9, 5.9, 0.95); this.col(cx, cz, 3.6, 3.6, 10);
     for (let i = -1; i <= 1; i++) for (let j = -6; j <= -4; j++) this.f.core.add(key(i, j));
@@ -220,7 +246,7 @@ export class World {
     con.box(6, 0.2, 6, 33, 0.02, -5, 0xa9a498); this.block(28, 36, -8, -2);
     g.box(2.2, 2.2, 1.6, 33, 1.2, -5, 0x5a6f68); for (let k = 0; k < 7; k++) g.box(0.08, 1.7, 2.3, 32.1 + k * 0.3, 1.15, -5, 0x4f625c);
     for (const o of [-0.6, 0, 0.6]) { for (let k = 0; k < 4; k++) g.cyl(0.13, 0.16, 0.1, 33 + o, 2.4 + k * 0.17, -5, 0x7d3b22, 12); g.cyl(0.03, 0.03, 1, 33 + o, 2.7, -5, 0xb4632c, 6); }
-    g.box(0.45, 1.3, 0.9, 30.2, 1.35, -5, 0xc08a1e).box(0.12, 1.4, 0.12, 30.2, 0.4, -5, 0x44484a).box(0.06, 0.9, 0.6, 29.96, 1.4, -5, 0x22282a);
+    g.box(0.45, 1.3, 0.9, 30.2, 1.35, -5, 0xd05c1e).box(0.12, 1.4, 0.12, 30.2, 0.4, -5, 0x44484a).box(0.06, 0.9, 0.6, 29.96, 1.4, -5, 0x22282a);
     this.col(33, -5, 2.4, 2.4, 3); this.col(30.2, -5, 0.6, 1, 2.1);
     for (const [x, z] of [[30, -8], [33, -8], [36, -8], [36, -5], [36, -2], [33, -2]]) g.box(0.08, 2, 0.08, x, 1, z, 0x7a4a34);
     for (const [x, z, w, d] of [[33, -8, 6, 0.03], [36, -5, 0.03, 6], [34.5, -2, 3, 0.03]]) { for (const y of [0.5, 1, 1.5, 1.95]) g.box(w, 0.03, d, x, y, z, 0x8b8578); this.col(x, z, Math.max(w, 0.1), Math.max(d, 0.1), 2); }
@@ -244,7 +270,7 @@ export class World {
     for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.box(0.25, 10, 0.25, 41 + a * 1.9, 5, 15 + c * 1.9, 0x7a4a34); s.cyl(2.9, 2.9, 4, 41, 12, 15, 0xffffff, 24); s.cyl(0.2, 3.1, 1.6, 41, 14.8, 15, 0xffffff, 24); g.cyl(0.2, 0.2, 10, 41, 5, 15, 0x4a5254, 8);
     for (let y = 2; y < 10; y += 3) g.box(4, 0.12, 0.12, 41, y, 13.1, 0x7a4a34).box(4, 0.12, 0.12, 41, y, 16.9, 0x7a4a34); this.block(38, 44, 12, 18); this.col(41, 15, 4.2, 4.2, 14);
     // containers and a truck wreck
-    for (const [x, z, w, d, c, y] of [[15, 49, 6, 2.4, 0x7d3b22, 0], [15, 49, 6, 2.4, 0x3d5a66, 2.5], [-29, 27, 2.4, 6, 0x4f625c, 0], [47, 29, 6, 2.4, 0x9a7b2a, 0]]) {
+    for (const [x, z, w, d, c, y] of [[15, 49, 6, 2.4, 0x7d3b22, 0], [15, 49, 6, 2.4, 0x3d5a66, 2.5], [-29, 27, 2.4, 6, 0x4f625c, 0], [47, 29, 6, 2.4, 0xa8562a, 0]]) {
       g.box(w, 2.5, d, x, y + 1.27, z, c); const n = Math.round(Math.max(w, d) / 0.4);
       for (let k = 0; k < n; k++) { const o = -Math.max(w, d) / 2 + 0.2 + k * 0.4; w > d ? g.box(0.14, 2.2, d + 0.08, x + o, y + 1.27, z, c) : g.box(w + 0.08, 2.2, 0.14, x, y + 1.27, z + o, c); }
       this.col(x, z, w, d, 2.5, y); this.block(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
@@ -256,7 +282,7 @@ export class World {
     for (const [x, z] of [[33, -9], [-35, 13], [-13, 33], [41, -25]]) { this.crate(g, x, z); this.block(x - 1, x + 1, z - 1, z + 1); }
     // fence and gate arch
     for (let x = -66; x <= 66; x += 4) for (const z of [-58, 58]) if (Math.abs(x) > 6 && Math.sin(x * 1.7 + z) > -0.75) { g.box(0.09, 2.2, 0.09, x, 1.1, z, 0x7a4a34, 0, 0, Math.sin(x * 3.1) * 0.08); if (Math.sin(x * 2.9) > -0.6) for (const y of [0.6, 1.2, 1.8]) g.box(4, 0.03, 0.03, x + 2, y, z, 0x8b8578); }
-    for (const x of [-5, 5]) { b.box(1.1, 5.4, 1.1, x, 2.7, 58, 0xd8cfc4); this.col(x, 58, 1.1, 1.1, 5.4); } g.box(11, 0.7, 0.3, 0, 5.6, 58, 0xc08a1e); this.block(-6, 6, 57, 60);
+    for (const x of [-5, 5]) { b.box(1.1, 5.4, 1.1, x, 2.7, 58, 0xd8cfc4); this.col(x, 58, 1.1, 1.1, 5.4); } g.box(11, 0.7, 0.3, 0, 5.6, 58, 0xd05c1e); this.block(-6, 6, 57, 60);
     // radio mast on the north-western hill
     const mx = -60, mz = -88, my = height(mx, mz) - 0.4;
     for (const [a, c] of [[-1, -1], [1, -1], [0, 1]]) g.box(0.12, 26, 0.12, mx + a * 0.6, my + 13, mz + c * 0.6, 0xa33a22, -c * 0.02, 0, a * 0.02);
@@ -282,6 +308,7 @@ export class World {
     return out;
   }
   buildTerrain() {
+    this.slabs = [];
     const S = 600, N = 200, g = new THREE.PlaneGeometry(S, S, N, N).rotateX(-Math.PI / 2), p = g.attributes.position;
     const col = new Float32Array(p.count * 3), uv = g.attributes.uv, c = [0, 0, 0];
     for (let k = 0; k < p.count; k++) {
@@ -291,23 +318,28 @@ export class World {
     const m = new THREE.Mesh(g, this.mats.ground); m.receiveShadow = true; this.scene.add(m);
 
     // ore rocks; the hall vein breaks through the floor, so give it a dirt patch
-    const r = rng(77), geo = new THREE.DodecahedronGeometry(0.3, 0), dirt = new Geo();
-    const looks = { iron_ore: 0x8a5038, copper_ore: 0x3f9c7a, coal: 0x17181b, crystal: 0x7fd8ff };
-    for (const ore in looks) {
-      const cells = [...this.f.ore].filter(q => q[1] === ore), glow = ore === 'crystal';
-      const mat = glow ? new THREE.MeshStandardMaterial({ color: 0x4aa8e8, emissive: 0x1478e0, emissiveIntensity: 1.3, roughness: 0.15 }) : new THREE.MeshStandardMaterial({ color: looks[ore], roughness: ore === 'coal' ? 0.4 : 0.8, metalness: ore === 'copper_ore' ? 0.3 : 0.1 });
-      const im = new THREE.InstancedMesh(glow ? new THREE.ConeGeometry(0.16, 1.1, 5) : geo, mat, cells.length * 5), o = new THREE.Object3D();
-      cells.forEach(([k], n) => {
-        const i = Math.floor(k / 1024) - 512, j = (k % 1024) - 512;
-        if (insideHall(toWorld(i), toWorld(j))) dirt.cyl(1.35, 1.55, 0.05, toWorld(i), 0.02, toWorld(j), 0x5c3524, 9);
-        for (let q = 0; q < 5; q++) {
-          o.position.set(toWorld(i) + (r() - 0.5) * 1.8, glow ? 0.25 : 0.03 + r() * 0.08, toWorld(j) + (r() - 0.5) * 1.8);
-          o.rotation.set(glow ? (r() - 0.5) * 0.9 : r() * 3, r() * 6, glow ? (r() - 0.5) * 0.9 : r() * 3); o.scale.setScalar(0.45 + r() * 0.8); o.updateMatrix(); im.setMatrixAt(n * 5 + q, o.matrix);
+    const r = rng(77), dirt = new Geo(), o = new THREE.Object3D(); this.rocks = new Map();
+    const place = (im, n, k, x, y, z, rx, ry, rz, s) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(n, o.matrix); if (!this.rocks.has(k)) this.rocks.set(k, { list: [], wear: 0 }); this.rocks.get(k).list.push({ im, n, m: o.matrix.clone(), big: s > 0.75 }); };
+    for (const ore of ['iron_ore', 'copper_ore', 'coal', 'crystal']) {
+      const cells = [...this.f.ore].filter(q => q[1] === ore), glow = ore === 'crystal', N = cells.length;
+      const kinds = [0, 1, 2].map(v => { const im = new THREE.InstancedMesh(rockGeo(v, this.quality ? 2 : 1), this.mats.ores[ore], N * 3); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; this.scene.add(im); return im; });
+      const add = (k, x, z, s, sink) => { const im = kinds[Math.floor(r() * 3)]; if (im.count < N * 3) place(im, im.count++, k, x, s * sink, z, (r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5, s); };
+      let gems = null, gn = 0;
+      if (glow) { this.crystalMat = new THREE.MeshStandardMaterial({ color: 0x4aa8e8, emissive: 0x1478e0, emissiveIntensity: 1, roughness: 0.12, metalness: 0.1, flatShading: true }); gems = new THREE.InstancedMesh(gemGeo(), this.crystalMat, N * 2); gems.castShadow = true; gems.frustumCulled = false; this.scene.add(gems); }
+      for (const [k] of cells) {
+        const i = Math.floor(k / 1024) - 512, j = (k % 1024) - 512, x = toWorld(i), z = toWorld(j);
+        if (insideHall(x, z)) { // broken slabs around the hole in the floor
+          dirt.cyl(1.35, 1.6, 0.06, x, 0.02, z, 0x4a3529, 9);
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!this.f.ore.has(key(i + di, j + dj))) this.slabs.push([x + di * 1.25 + (r() - 0.5) * 0.7, z + dj * 1.25 + (r() - 0.5) * 0.7, r()]);
         }
-      });
-      im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.scene.add(im);
-      if (glow) this.crystalMat = mat;
+        // one half-buried boulder, a few lumps and gravel
+        add(k, x + (r() - 0.5) * 0.5, z + (r() - 0.5) * 0.5, 0.8 + r() * 0.55, 0.12);
+        for (let q = 0; q < 5; q++) { const a = r() * 6.3, d = 0.6 + r() * 0.55; add(k, x + Math.cos(a) * d, z + Math.sin(a) * d, q < 2 ? 0.3 + r() * 0.25 : 0.1 + r() * 0.13, 0.22); }
+        if (gems) for (let q = 0; q < 2; q++) place(gems, gn++, k, x + (r() - 0.5) * 1.1, 0.1, z + (r() - 0.5) * 1.1, (r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.4, 0.55 + r() * 0.75);
+      }
     }
+    const slab = new Geo(); for (const [x, z, q] of this.slabs) slab.box(0.7 + q * 0.7, 0.13, 0.6 + q * 0.4, x, 0.08 + q * 0.06, z, 0xb9b4aa, (q - 0.5) * 0.6, q * 6, (0.5 - q) * 0.5);
+    this.put(slab, 'concrete');
     this.put(dirt, 'ground', false);
 
     // trees: pines and dead trunks on the hills
@@ -355,6 +387,14 @@ export class World {
       this.mask[j * 128 + i] = hall || (cj > 7 && Math.abs(ci + 0.5) < 2) || this.f.ore.has(k) || this.f.grid.has(k) ? 0 : 255;
     }
     this.maskTex.needsUpdate = true;
+    if (this.rocks) for (const [k, c] of this.rocks) { const e = this.f.grid.get(k), hide = !!e; if (c.hide !== hide) { c.hide = hide; this.drawRocks(c); } }
+  }
+  drawRocks(c) { // hidden under buildings, boulders shrink while they are mined by hand
+    for (const q of c.list) { M4.copy(q.m); const s = c.hide ? 0 : q.big ? 1 - c.wear : 1; M4.scale(V3.set(s, s, s)); q.im.setMatrixAt(q.n, M4); q.im.instanceMatrix.needsUpdate = true; }
+  }
+  mineRock(k) { // one hit; true when the boulder finally breaks
+    const c = this.rocks.get(k); if (!c) return false; c.wear += 0.09; const broke = c.wear > 0.62; if (broke) c.wear = 0.62; this.worn ||= new Set(); this.worn.add(c); c.rest = broke ? 6 : 10; this.drawRocks(c);
+    if (broke) c.wear = 0.6; return broke && !c.done && (c.done = true);
   }
 
   // ---------- Talstadt on the southern horizon ----------
@@ -392,6 +432,7 @@ export class World {
   }
 
   update(t, dt, night, horizon) {
+    if (this.worn) for (const c of this.worn) { c.rest -= dt; if (c.rest < 0) { c.wear = Math.max(0, c.wear - dt * 0.05); if (c.wear < 0.3) c.done = false; this.drawRocks(c); if (!c.wear) this.worn.delete(c); } }
     const flick = this.lit > 0.02 && this.lit < 0.95 ? (Math.random() < 0.5 ? 0.35 : 1) : 1;
     this.lampMat.emissiveIntensity = this.lit * 3.2 * flick; this.signMat.emissiveIntensity = this.lit * 1.6;
     for (const l of this.hallLights) l.intensity = this.lit * flick * lerp(26, 48, night) * (this.quality > 1 ? 1 : 1.4);

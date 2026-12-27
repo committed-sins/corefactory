@@ -6,6 +6,7 @@
 
 ![Die Fabrikhalle bei Nacht](screenshots/halle-nacht.jpg)
 ![Der Hof am Abend](screenshots/hof-abend.jpg)
+![Eisenerz von Hand abbauen, daneben ein Bohrer](screenshots/erzabbau.jpg)
 
 ## Geschichte
 
@@ -27,7 +28,7 @@ Die erste spielbare Version läuft im Browser. Unter Windows mit installiertem P
 python tools/serve.py --open
 ```
 
-Am besten mit Maus und Tastatur. Eine einfache Touch-Steuerung gibt es auch. Wie das Spiel innen aufgebaut ist: [DEVELOPMENT.md](DEVELOPMENT.md).
+Läuft mit Maus und Tastatur oder am Handy im Querformat: links laufen, rechts umschauen, der große Knopf macht immer das, was gerade passt. Wie das Spiel innen aufgebaut ist: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Alles im Spiel erzeugt das Programm beim Laden selbst: Modelle, Texturen, Himmel und Geräusche. Gebaut mit [Three.js](https://threejs.org), ohne Game-Engine.
 

@@ -80,7 +80,7 @@ export class Player {
   camera(cam) {
     const m = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4) * (this.ground ? 1 : 0);
     cam.position.set(this.pos.x, this.pos.y + EYE + this.stepY + Math.abs(Math.sin(this.bob)) * 0.05 * m, this.pos.z);
-    cam.rotation.set(this.pitch, this.yaw, -this.sway * 0.012 + Math.sin(this.bob) * 0.004 * m, 'YXZ');
+    this.jolt = (this.jolt || 0) * 0.8; cam.rotation.set(this.pitch - this.jolt, this.yaw, -this.sway * 0.012 + Math.sin(this.bob) * 0.004 * m, 'YXZ');
   }
 }
 
@@ -88,7 +88,7 @@ export class Player {
 export class Arm {
   constructor(mats) {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(52, 1, 0.01, 10);
-    const y = 0xb98d2c, d = 0x2b3133, s = 0x8c938f, g = new Geo();
+    const y = 0xd0601f, d = 0x2b3133, s = 0x8c938f, g = new Geo();
     g.cyl(0.055, 0.075, 0.42, 0, 0, 0.12, y, 16, Math.PI / 2).cyl(0.045, 0.045, 0.12, 0, 0, -0.14, d, 14, Math.PI / 2).cyl(0.062, 0.062, 0.03, 0, 0, -0.1, s, 14, Math.PI / 2);
     g.box(0.115, 0.05, 0.13, 0, 0.005, -0.25, y).cyl(0.012, 0.012, 0.4, 0.06, 0.035, 0.1, 0xb4632c, 8, Math.PI / 2).cyl(0.012, 0.012, 0.4, -0.06, 0.03, 0.1, d, 8, Math.PI / 2);
     for (let k = 0; k < 3; k++) g.box(0.026, 0.028, 0.08, -0.04 + k * 0.04, 0.012, -0.345, s).box(0.025, 0.065, 0.028, -0.04 + k * 0.04, -0.018, -0.392, d);
@@ -96,13 +96,17 @@ export class Arm {
     g.cyl(0.03, 0.036, 0.22, 0.01, -0.052, -0.36, d, 14, Math.PI / 2).cyl(0.04, 0.04, 0.03, 0.01, -0.052, -0.46, s, 14, Math.PI / 2);
     this.m = new THREE.Group(); this.m.add(g.mesh(mats.painted, false));
     this.tip = new THREE.MeshBasicMaterial({ color: 0x4fffb8 }); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 14), this.tip); t.rotation.x = Math.PI / 2; t.position.set(0.01, -0.052, -0.482); this.m.add(t);
-    this.scene.add(this.m); this.hemi = new THREE.HemisphereLight(0xffffff, 0x443322, 1); this.key = new THREE.DirectionalLight(0xffffff, 1); this.key.position.set(-1, 2, 1.5); this.scene.add(this.hemi, this.key); this.kick = 0; this.up = 0;
+    this.bit = new Geo().cyl(0.005, 0.026, 0.24, 0, 0, -0.12, 0xb9bfbc, 6, -Math.PI / 2).box(0.056, 0.012, 0.016, 0, 0, -0.05, d, 0, 0, 0.4).box(0.046, 0.012, 0.016, 0, 0, -0.09, d, 0, 0, 1.4).box(0.036, 0.012, 0.016, 0, 0, -0.13, d, 0, 0, 2.4).mesh(mats.painted, false); this.bit.position.set(0.005, -0.03, -0.54); this.m.add(this.bit);
+    this.scene.add(this.m); this.hemi = new THREE.HemisphereLight(0xffffff, 0x443322, 1); this.key = new THREE.DirectionalLight(0xffffff, 1); this.key.position.set(-1, 2, 1.5); this.scene.add(this.hemi, this.key); this.kick = 0; this.up = 0; this.work = 0;
   }
   update(p, dt, light, color, visible, env) {
     this.up = lerp(this.up, visible ? 1 : 0, Math.min(1, dt * 6)); this.kick = lerp(this.kick, p.act, Math.min(1, dt * 14)); p.act = Math.max(0, p.act - dt * 5);
     const m = Math.min(1, Math.hypot(p.vel.x, p.vel.z) / 4);
     this.m.position.set(0.3 + Math.sin(p.bob) * 0.009 * m - p.sway * 0.012, -0.25 + Math.abs(Math.cos(p.bob)) * 0.011 * m - (1 - this.up) * 0.35 - clamp(p.vel.y, -4, 4) * 0.005, -0.52 - this.kick * 0.07);
-    this.m.rotation.set(0.1 + this.kick * 0.12, 0.16, -0.12 + p.sway * 0.05);
+    // while mining the arm leans into the rock, hammers fast and jerks back with every hit
+    this.work = lerp(this.work, p.mining ? 1 : 0, Math.min(1, dt * 9)); this.t = (this.t || 0) + dt; const buzz = this.work * Math.sin(this.t * 95) * 0.006;
+    this.m.position.x -= this.work * 0.1; this.m.position.y += this.work * 0.08 + buzz; this.m.position.z -= this.work * 0.2 - this.work * this.kick * 0.12 + buzz;
+    this.m.rotation.set(0.1 + this.kick * 0.12 - this.work * 0.12, 0.16 + this.work * 0.1, -0.12 + p.sway * 0.05); this.bit.rotation.z = this.t * 30 * (this.work > 0.1 ? 1 : 0); this.bit.scale.z = 0.35 + this.work * 0.65;
     this.hemi.intensity = 0.25 + light * 1.5; this.key.intensity = 0.2 + light * 2.2; this.tip.color.set(color); this.scene.environment = env; this.scene.environmentIntensity = 0.1 + light * 0.4;
   }
 }
