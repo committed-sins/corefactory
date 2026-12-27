@@ -1,6 +1,7 @@
-// CoreFactory server without dependencies: static files + one world shared by everyone.
+// CoreFactory server without dependencies: static files + one special world behind a password.
 //   node tools/server.mjs        -> http://localhost:8080
-// Everybody may read the world. Saving, replacing and restarting it needs the password from COREFACTORY_WORLD_KEY.
+// Playing, saving, replacing and restarting that world needs the password from COREFACTORY_WORLD_KEY. Everybody else
+// has a world of their own in the browser and only learns whether the special world is switched on.
 // The game itself runs in the browser; the server only checks that what it stores is a save, and keeps older versions.
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -27,7 +28,7 @@ if (usable) {
   let text = null; try { text = await readFile(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   if (text !== null) world = JSON.parse(text); // a damaged file stops the server instead of being overwritten
 }
-if (worldKey && worldKey.length < MIN_KEY) console.warn(`COREFACTORY_WORLD_KEY is shorter than ${MIN_KEY} characters: the world is read-only.`);
+if (worldKey && worldKey.length < MIN_KEY) console.warn(`COREFACTORY_WORLD_KEY is shorter than ${MIN_KEY} characters: the shared world is off.`);
 const keyOn = worldKey.length >= MIN_KEY, hash = s => createHash('sha256').update(s).digest(), keyHash = hash(worldKey);
 
 function inspect(code) { // facts about a save, or throws
@@ -76,10 +77,10 @@ async function api(req, res, url) {
   const reply = (status, obj) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(JSON.stringify(obj));
   const what = `${req.method} ${url.pathname}`, dev = String(url.searchParams.get('dev') || '').slice(0, 32);
   if (!usable) return reply(503, { error: 'off' });
-  if (what === 'GET /api/world') return reply(200, { ...info(world, dev), locked: !keyOn, ...(url.searchParams.has('info') ? {} : { save: world.save }) });
+  if (what === 'GET /api/world/status') return reply(200, { world: keyOn });
   const no = refused(req); if (no) { req.resume(); return reply(no[0], { error: no[1] }); }
   switch (what) {
-    case 'GET /api/world/access': return reply(200, { ok: true });
+    case 'GET /api/world': return reply(200, { ...info(world, dev), ...(url.searchParams.has('info') ? {} : { save: world.save }) });
     case 'GET /api/world/copies': {
       const l = []; for (const n of (await readdir(copies)).filter(n => n.endsWith('.json')).sort().reverse().slice(0, 30)) { try { l.push(info(JSON.parse(await readFile(join(copies, n), 'utf8')))); } catch { /* skip a damaged copy */ } }
       return reply(200, l);
@@ -122,5 +123,5 @@ const server = createServer((req, res) => {
   });
 });
 server.requestTimeout = 60000; server.maxConnections = 400;
-server.listen(port, host, () => console.log(`CoreFactory on http://${host}:${port}, shared world ${!usable ? 'off' : keyOn ? 'on' : 'read-only (no password set)'}`));
+server.listen(port, host, () => console.log(`CoreFactory on http://${host}:${port}, shared world ${!usable ? 'off' : keyOn ? 'on' : 'off (no password set)'}`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server.close(); queue.finally(() => process.exit(0)); });

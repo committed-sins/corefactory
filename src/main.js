@@ -50,7 +50,7 @@ class Game {
     this.hud = new Hud(this, this.view.makeIcons(r));
     this.applyPrefs(); this.backup = new Backup(SAVE, () => { if (this.state === 'menu' && this.hud.panelId === 'menu') this.hud.menu(true); });
     this.slot = SAVE; // where the running game is saved: the player's own game or the shared world
-    this.shared = new Shared(this.backup.dev, () => { if (this.state === 'menu' && this.hud.panelId === 'menu') this.hud.menu(this.hasSave()); }); this.shared.lost = text => this.hud.toast(text, true);
+    this.shared = new Shared(this.backup.dev, () => { if (this.state === 'menu' && this.hud.panelId === 'menu') this.hud.menu(this.hasSave()); }); this.shared.lost = text => { this.hud.toast(text, true); if (this.state === 'pause' && this.hud.panelId === 'pause') this.hud.pause(this.prefs); };
     this.factory.on = (ev, id) => this.event(ev, id);
     this.reset(); this.state = 'menu'; this.hud.show(false); this.hud.menu(this.hasSave());
     addEventListener('resize', () => this.resize()); this.resize();
@@ -165,13 +165,13 @@ class Game {
   }
   // ---------- shared world ----------
   async sharedDo(what, arg) {
-    const S = this.shared, field = id => document.getElementById(id)?.value.trim() || '', WHY = { wrong: 'Das Passwort stimmt nicht.', wait: 'Zu viele Versuche. Warte zehn Minuten.', off: 'Auf dem Server ist kein Passwort eingerichtet.', save: 'Das ist kein gültiger Spielstand.', newer: 'Gerade hat jemand anders gespeichert. Versuch es noch einmal.' };
+    const S = this.shared, field = id => document.getElementById(id)?.value.trim() || '', WHY = { wrong: 'Das Passwort stimmt nicht.', wait: 'Zu viele Versuche. Warte zehn Minuten.', off: 'Die gemeinsame Welt ist auf dem Server ausgeschaltet.', save: 'Das ist kein gültiger Spielstand.', newer: 'Gerade hat jemand anders gespeichert. Versuch es noch einmal.' };
     if (this.worldBusy) return; this.worldBusy = true; let note = '';
     try {
       switch (what) {
-        case 'play': { const r = await S.open(); this.slot = WORLD; if (r === 'empty') { if (S.editor) this.start(); else { this.slot = SAVE; note = 'Die Welt ist noch leer.'; break; } } else this.load(); return; }
+        case 'play': { const r = await S.open(); this.slot = WORLD; if (r === 'empty') this.start(); else this.load(); return; }
         case 'copy': S.copy(); this.slot = WORLD; this.load(); return;
-        case 'unlock': await S.unlock(field('key')); note = 'Freigeschaltet. Was du in der Welt baust, wird jetzt für alle gespeichert.'; break;
+        case 'unlock': await S.unlock(field('key')); break;
         case 'lock': await S.push(); S.lock(); S.copy(); break;
         case 'text': { let ok = true; try { await unpack(field('code')); } catch { ok = false; } if (!ok) { note = WHY.save; break; } await S.replace(field('code')); note = 'Der Spielstand ist jetzt die gemeinsame Welt.'; break; }
         case 'own': await S.replace(JSON.stringify(read(SAVE))); note = 'Dein eigenes Spiel ist jetzt die gemeinsame Welt.'; break;
@@ -197,7 +197,7 @@ class Game {
       case 'controls': this.hud.controls(); break;
       case 'back': if (this.state === 'menu') this.hud.menu(this.hasSave()); else this.hud.pause(this.prefs); break;
       case 'saves': this.hud.saves(); break;
-      case 'world': this.hud.world(); break;
+      case 'world': this.hud.world(); if (this.shared.editor) this.shared.refresh().then(() => { if (this.hud.panelId === 'world' && !document.getElementById('code')?.value) this.hud.world(); }).catch(e => { if (e.code === 'wrong') this.shared.lock(); if (this.hud.panelId === 'world') this.hud.world({ note: e.code === 'wrong' ? 'Das Passwort hat sich geändert.' : 'Der Server ist gerade nicht erreichbar.' }); }); break;
       case 'world-ask': this.hud.askWorld(arg); break;
       case 'world-do': this.sharedDo(...arg.split(':')); break;
       case 'copy-save': this.copySave(); break;

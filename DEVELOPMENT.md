@@ -72,4 +72,4 @@ Spielstände gehören nicht in dieses Repository.
 
 - Auf einem echten Handy ist das Spiel ungetestet, bisher nur mit simulierten Berührungen.
 - Auf dem Server wird nur die gemeinsame Welt gesichert. Das eigene Spiel liegt dort weiter nur im Browser, dafür gibt es den Kopiertext.
-- Mehrspieler gibt es nicht. Spielen zwei gleichzeitig in der gemeinsamen Welt, behält der Server den Stand, der zuerst gespeichert wurde, und der andere spielt auf einer Kopie weiter.
+- Geplant sind Konten, eigene Welten auf dem Server und gemeinsames Spielen. Bis dahin gilt: Spielen zwei gleichzeitig in der gemeinsamen Welt, behält der Server den Stand, der zuerst gespeichert wurde, und der andere spielt auf einer Kopie weiter.

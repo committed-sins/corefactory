@@ -13,13 +13,13 @@ Aufbau und Reverse-Proxy sind dieselben wie bei [Highground](https://github.com/
 
 ## Gemeinsame Welt
 
-Alle können die Welt laden und auf einer eigenen Kopie spielen. Speichern, ersetzen und neu starten geht nur mit dem Passwort aus `/opt/highgroup-at/corefactory/.env` (Besitzer `root:corefactory`, Rechte `0640`):
+Eine Welt liegt auf dem Server. Spielen, ersetzen und neu starten kann sie, wer das Passwort kennt. Alle anderen haben wie bisher ihre eigene Welt im Browser. Das Passwort steht in `/opt/highgroup-at/corefactory/.env` (Besitzer `root:corefactory`, Rechte `0640`):
 
 ```dotenv
 COREFACTORY_WORLD_KEY='<mindestens 8 Zeichen>'
 ```
 
-Ohne Passwort ist die Welt nur lesbar. Nach einer Änderung den Container neu anlegen: `cd /opt/highgroup-at/corefactory && docker compose up -d --wait`.
+Ohne Passwort ist die gemeinsame Welt ausgeschaltet. Nach einer Änderung den Container neu anlegen: `cd /opt/highgroup-at/corefactory && docker compose up -d --wait`.
 
 Die Welt liegt im Docker-Volume `corefactory_data` als `world.json`, ältere Stände unter `copies/` (die letzten 150, beim Spielen höchstens alle zehn Minuten einer, vor jedem Ersetzen und Neustart immer). Das Volume nicht löschen. Sichern:
 

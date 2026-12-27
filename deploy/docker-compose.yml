@@ -9,7 +9,7 @@ services:
     restart: unless-stopped
     # no host port: only the reverse proxy in the network "highgroup" reaches corefactory:8080
     environment:
-      # password for saving and restarting the shared world, at least 8 characters; set it in .env, empty = read-only
+      # password of the shared world, at least 8 characters; set it in .env, empty = no shared world
       COREFACTORY_WORLD_KEY: ${COREFACTORY_WORLD_KEY:-}
     volumes:
       - data:/data         # the shared world and its older versions, keep this volume

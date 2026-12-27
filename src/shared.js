@@ -1,5 +1,5 @@
-// One world on the server for everyone (tools/server.mjs). It is played from its own place in localStorage, next to the
-// player's own game. Whoever knows the password saves it back to the server, everybody else plays on a copy.
+// One special world on the server (tools/server.mjs), open to whoever knows its password. It is played from its own place in
+// localStorage, next to the player's own game, and saved back to the server.
 import { pack, unpack } from './backup.js';
 export const WORLD = 'corefactory-world-v1';
 const STATE = 'corefactory-world-state', KEY = 'corefactory-world-key';
@@ -9,14 +9,14 @@ const EVERY = 30000;
 
 export class Shared {
   constructor(dev, changed) {
-    this.dev = dev; this.changed = changed; this.info = null; this.key = get(KEY); this.live = false; this.busy = null; this.error = '';
+    this.dev = dev; this.changed = changed; this.on = false; this.info = null; this.key = get(KEY); this.live = false; this.busy = null; this.error = '';
     let s = null; try { s = JSON.parse(get(STATE)); } catch { /* start fresh */ }
     this.rev = s?.rev ?? -1; this.synced = s?.synced ?? ''; this.own = !!s?.own; // the server version the local world is based on, what the server has of it, and whether it was played as the world or as a copy
     if (!self.claude?.use && location.protocol.startsWith('http')) this.probe();
     setInterval(() => this.push(), EVERY);
   }
-  get editor() { return !!this.key && !this.info?.locked; }
-  get local() { return !!get(WORLD); }
+  get editor() { return this.on && !!this.key; }
+  get spare() { return !this.own && !!get(WORLD); } // a copy left over after somebody else saved first
   note() { set(STATE, JSON.stringify({ rev: this.rev, synced: this.synced, own: this.own })); }
   mark(text) { return `${text.length}:${[...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)}`; }
   async call(method, path = '', body, keepalive = false) {
@@ -27,14 +27,15 @@ export class Shared {
     return d;
   }
   async probe() { // other web servers have no world; then the menu does not mention it
-    try { const d = await this.call('GET', '?info'); if (!Number.isInteger(d.rev)) return; this.info = d; } catch { return; }
-    this.changed();
+    try { this.on = (await this.call('GET', '/status')).world === true; } catch { return; }
+    if (this.on) this.changed();
   }
   async unlock(key) {
     const old = this.key; this.key = key;
-    try { await this.call('GET', '/access'); set(KEY, key); } catch (e) { this.key = old; throw e; }
+    try { this.info = await this.call('GET', '?info'); set(KEY, key); } catch (e) { this.key = old; throw e; }
   }
-  lock() { this.key = null; set(KEY, null); }
+  async refresh() { this.info = await this.call('GET', '?info'); }
+  lock() { this.key = this.info = null; set(KEY, null); }
   // Brings the server's world into localStorage. Resolves to what happened: 'mine' = the newer local state was kept.
   async open() {
     await this.busy;
@@ -53,7 +54,7 @@ export class Shared {
     return this.busy = (async () => {
       try {
         const d = await this.call('PUT', '', { rev: this.rev, save: await pack(text) }, leaving);
-        this.info = { ...d, locked: false }; this.rev = d.rev; this.synced = mark; this.error = ''; this.note();
+        this.info = d; this.rev = d.rev; this.synced = mark; this.error = ''; this.note();
       } catch (e) {
         this.error = e.code || 'offline';
         if (e.code === 'newer') { this.copy(); this.lost?.('Jemand anders hat die gemeinsame Welt gespeichert. Du spielst jetzt auf einer Kopie weiter.'); }
