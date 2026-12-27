@@ -88,7 +88,7 @@ export class Geo {
       const [a, b] = ay > ax && ay > az ? [p.getX(i), p.getZ(i)] : ax > az ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)];
       uv[i * 2] = a / 4; uv[i * 2 + 1] = b / 4;
     }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.userData.boxes = this.parts.length;
     return g;
   }
   mesh(mat, cast = true) { const m = new THREE.Mesh(this.build(), mat); m.castShadow = cast; m.receiveShadow = true; return m; }

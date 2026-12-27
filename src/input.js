@@ -80,7 +80,7 @@ export class Input {
     }, e => { this.looks.delete(e.pointerId); this.use = false; if (this.placing) { this.placing = false; g.primary(false); } }).addEventListener('pointermove', track);
     btn('tJump', () => { this.tjump = true; this.jumpPressed = true; }, () => { this.tjump = false; });
     btn('tRot', () => g.rotate(1)); btn('tDone', () => { g.drag = null; g.secondary(); g.tray = false; });
-    btn('tBuild', () => g.toggleTray()); btn('tDel', () => g.key('KeyX')); btn('tLab', () => g.key('KeyT')); btn('tPause', () => g.pause());
+    btn('tBuild', () => g.toggleTray()); btn('tDel', () => g.key('KeyX')); btn('tLab', () => g.key('KeyT')); btn('tHall', () => g.key('KeyG')); btn('tPause', () => g.pause());
     $('goal').addEventListener('click', () => { g.hud.goalOpen = g.hud.goalOpen > g.t ? 0 : g.t + 1e6; });
     // iOS only unlocks sound at the end of a tap and ignores user-scalable=no
     addEventListener('touchend', () => { if (g.audio.ctx?.state === 'suspended') g.audio.ctx.resume(); }, { passive: true });

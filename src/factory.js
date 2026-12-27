@@ -1,5 +1,5 @@
 // Factory simulation. Knows nothing about rendering, so it can be fast-forwarded.
-import { BUILDINGS, RECIPES, TECHS, DEPOSITS, ORE_TECH, GRID_POWER, CORE_POWER, RESERVE, CELL, SINK } from './data.js';
+import { BUILDINGS, RECIPES, TECHS, DEPOSITS, ORE_TECH, GRID_POWER, CORE_POWER, WIRING_POWER, RESERVE, CELL, SINK } from './data.js';
 
 export const DX = [0, 1, 0, -1], DZ = [1, 0, -1, 0]; // dir 0 = +z (south), 1 = +x, 2 = -z, 3 = -x
 export const key = (i, j) => (i + 512) * 1024 + (j + 512);
@@ -170,7 +170,7 @@ export class Factory {
   step(dt) {
     this.time += dt;
     // power balance (uses last frame's activity, which is accurate enough)
-    let demand = 0, supply = this.gridOn ? GRID_POWER + (this.ignited ? CORE_POWER : 0) : 0;
+    let demand = 0, supply = this.gridOn ? GRID_POWER + (this.wiring ? WIRING_POWER : 0) + (this.ignited ? CORE_POWER : 0) : 0;
     for (const e of this.list) {
       const p = BUILDINGS[e.type].power;
       if (!p || !e.powered) continue;

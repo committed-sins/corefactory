@@ -6,6 +6,7 @@
 
 ![The factory hall in the morning](screenshots/halle-morgen.jpg)
 ![The factory hall at night](screenshots/halle-nacht.jpg)
+![The restored hall](screenshots/halle-restauriert.jpg)
 ![The yard at dusk](screenshots/hof-abend.jpg)
 ![Mining iron ore by hand next to a drill](screenshots/erzabbau.jpg)
 
@@ -18,6 +19,7 @@ You are K-17, an old robot in an abandoned factory that was cut off from the gri
 - **First person, inside and outside**: the hall, the yard, ore veins, hills and a city on the horizon.
 - **Production lines**: drills, furnaces, presses, assemblers and more, connected by belts you draw with the mouse.
 - **Simple rules**: every machine fills one square, takes goods from the back and the sides and hands them out at the front. Everything delivered to the core is your building material.
+- **Restoration**: six jobs turn the ruin back into a proper factory hall, from the leaking roof to the overhead crane.
 - **Research**: 14 technologies unlock copper, coal, crystals, steel, new machines and upgrades for the robot.
 - **An ending**: rebuild the core cells and light the core again. After that you can keep building.
 

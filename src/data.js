@@ -88,6 +88,17 @@ export const DEPOSITS = [
 ];
 
 export const START_STOCK = { iron_ingot: 60 };
+// Restoring the hall: paid from the stock, then the work runs by itself for `time` seconds.
+export const REPAIRS = {
+  roof: { name: 'Dach abdichten', time: 24, cost: { plate: 40 }, desc: 'Neue Bleche und Oberlichter. In der Halle regnet es nicht mehr, und die Pfützen trocknen.', say: 'Es tropft nicht mehr. Ich habe das Geräusch 41 Jahre lang gezählt.' },
+  windows: { name: 'Fenster verglasen', time: 20, cost: { plate: 20, wire: 40 }, desc: 'Jede fehlende Scheibe wird ersetzt, die alten werden geputzt.', say: 'Man kann wieder hinaussehen. Und hinein.' },
+  floor: { name: 'Boden erneuern', time: 20, cost: { iron_ingot: 80, plate: 20 }, desc: 'Risse und Flecken verschwinden unter einem glatten Industrieboden.', say: 'Glatt. Keine Risse, über die man stolpert.' },
+  walls: { name: 'Wände und Stahlbau', time: 28, cost: { plate: 60, gear: 20 }, desc: 'Rost runter, Farbe drauf: Mauern, Blechwände, Träger und Säulen, innen und außen.', say: 'So sah das Werk an meinem ersten Tag aus.' },
+  light: { name: 'Licht und Leitungen', time: 16, cost: { wire: 60, circuit: 20 }, desc: 'Hellere Lampen und neue Kabel. Das alte Netz liefert dadurch 20 kW mehr.', say: 'Hell. Fast wie zur Frühschicht.' },
+  crane: { name: 'Hallenkran', time: 18, cost: { steel: 30, motor: 4 }, desc: 'Der Kran unter dem Dach fährt wieder und dreht seine Runden.', say: 'Der alte Kran. Er quietscht noch genauso.' },
+};
+export const WIRING_POWER = 20;
+
 export const GRID_POWER = 60;
 export const CORE_POWER = 300;
 // Dispensers never touch the last RESERVE pieces of these, so the player can always build and research.

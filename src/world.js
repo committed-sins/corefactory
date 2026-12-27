@@ -4,12 +4,13 @@ import { Geo, clamp, lerp, smooth, rng, fbm, glowTexture } from './gfx.js';
 import { firs, meadow } from './plants.js';
 import { HALL, FLAT, key, toWorld, toCell } from './factory.js';
 import { LOGS } from './data.js';
+import { mend, weather } from './materials.js';
 
 const HX = 24, HZ = 16, HY = 10.2;
 export const ROOF_HOLES = [[-20, -16, -16, -12], [-12, -8, 0, 4], [8, 12, 4, 8], [12, 16, 4, 8], [0, 4, -4, 0]]; // x0,x1,z0,z1
 export const SPOTS = {
   dock: new THREE.Vector3(-19, 1.3, -13), fuse: new THREE.Vector3(-22.9, 1.35, -5), trafo: new THREE.Vector3(29.9, 1.4, -5),
-  lever: new THREE.Vector3(23.5, 1.5, -5), core: new THREE.Vector3(1, 1.6, -9), lab: new THREE.Vector3(18, 1.4, -15),
+  lever: new THREE.Vector3(23.5, 1.5, -5), core: new THREE.Vector3(1, 1.6, -9), lab: new THREE.Vector3(18, 1.4, -15), board: new THREE.Vector3(12, 1.7, 15.8),
 };
 export const insideHall = (x, z, m = 0) => Math.abs(x) < HX + m && Math.abs(z) < HZ + m;
 
@@ -84,7 +85,8 @@ export class World {
 
   // ---------- hall ----------
   buildHall() {
-    const brick = new Geo(), sheet = new Geo(), steel = new Geo(), glass = new Geo(), floor = new Geo(), r = rng(4);
+    const brick = new Geo(), sheet = new Geo(), steel = new Geo(), glass = new Geo(), floor = new Geo(), panes = new Geo(), skylights = new Geo(), r = rng(4);
+    this.patches = []; // roof holes: the hanging scraps and the new tile that replaces them
     const RUST = 0x7a4a34, STEEL = 0x55605f, WALL = 0xd8cfc4;
     floor.box(HX * 2 + 0.8, 0.3, HZ * 2 + 0.8, 0, -0.13, 0, 0xb9b4aa);
     // walls: openings are [from, to, height] along the wall axis
@@ -106,7 +108,7 @@ export class World {
         for (const y of [3.4, 4.6, 5.8, 6.95]) put(steel, 2, 0.07, m, y, STEEL, 0.1);
         for (const q of [0, 1]) {
           put(steel, 0.07, 3.6, a + q, 5.2, STEEL, 0.1);
-          for (const y of [4, 5.2, 6.4]) if (r() < 0.62) put(glass, 0.92, 1.12, a + q + 0.5, y, 0xffffff, 0.02);
+          for (const y of [4, 5.2, 6.4]) put(r() < 0.62 ? glass : panes, 0.92, 1.12, a + q + 0.5, y, 0xffffff, 0.02);
         }
       }
       close(half);
@@ -119,12 +121,14 @@ export class World {
     wall(false, -HX - 0.2, HZ, [[2, 6, 4.6]]);
     // roof tiles with holes and skylight strips
     for (let x = -HX; x < HX; x += 4) for (let z = -HZ; z < HZ; z += 4) {
-      if (ROOF_HOLES.some(h => h[0] === x && h[2] === z)) {
-        for (let k = 0; k < 3; k++) sheet.box(0.9 + r(), 0.05, 0.8 + r(), x + 0.4 + r() * 0.5 + (k % 2) * 2.6, HY - 0.25, z + 0.5 + r() * 3, 0xffffff, 0.5 - r(), r(), 0.5 - r());
+      const hole = ROOF_HOLES.findIndex(h => h[0] === x && h[2] === z);
+      if (hole >= 0) {
+        const scrap = new Geo(); for (let k = 0; k < 3; k++) scrap.box(0.9 + r(), 0.05, 0.8 + r(), x + 0.4 + r() * 0.5 + (k % 2) * 2.6, HY - 0.25, z + 0.5 + r() * 3, 0xffffff, 0.5 - r(), r(), 0.5 - r());
+        const tile = this.put(new Geo().box(4, 0.1, 4, x + 2, HY, z + 2, 0xffffff), 'hallSheet'); tile.visible = false; this.patches[hole] = { scrap: this.put(scrap, 'hallSheet'), tile };
         continue;
       }
       if (z === -8 || z === 4) {
-        for (let q = 0; q < 4; q++) { steel.box(0.06, 0.1, 4, x + q, HY, z + 2, STEEL); if (r() < 0.75) glass.box(0.94, 0.02, 4, x + q + 0.5, HY, z + 2, 0xffffff); }
+        for (let q = 0; q < 4; q++) { steel.box(0.06, 0.1, 4, x + q, HY, z + 2, STEEL); (r() < 0.75 ? glass : skylights).box(0.94, 0.02, 4, x + q + 0.5, HY, z + 2, 0xffffff); }
         steel.box(4, 0.1, 0.08, x + 2, HY, z, STEEL); steel.box(4, 0.1, 0.08, x + 2, HY, z + 4, STEEL);
       } else sheet.box(4, 0.1, 4, x + 2, HY, z + 2, 0xffffff);
     }
@@ -142,18 +146,20 @@ export class World {
     }
     for (const z of [-HZ + 0.4, HZ - 0.4]) steel.box(HX * 2, 0.4, 0.3, 0, 7.4, z, STEEL);
     // gantry crane and hanging hook
-    steel.box(0.7, 0.8, HZ * 2 - 0.8, -12, 7.9, 0, 0xb8521f); steel.box(1.6, 0.7, 1.6, -12, 7.4, 8, 0x3b4346); steel.cyl(0.03, 0.03, 3, -12, 5.6, 8, 0x222222, 6); steel.box(0.35, 0.5, 0.25, -12, 4, 8, 0xb8521f);
+    this.crane = this.put(new Geo().box(0.7, 0.8, HZ * 2 - 0.8, 0, 7.9, 0, 0xb8521f), 'hallSteel');
+    this.trolley = this.put(new Geo().box(1.6, 0.7, 1.6, 0, 7.4, 0, 0x3b4346).cyl(0.03, 0.03, 3, 0, 5.6, 0, 0x222222, 6).box(0.35, 0.5, 0.25, 0, 4, 0, 0xb8521f), 'hallSteel'); this.craneT = 0;
     // pipes along the north wall
     for (const [y, rad, c] of [[6.6, 0.22, 0x8a4c33], [6.05, 0.14, 0x4f6a63], [5.7, 0.1, 0x8b8578]]) steel.cyl(rad, rad, HX * 2 - 1, 0, y, -HZ + 0.5, c, 10, 0, Math.PI / 2);
     // lightning rod above the dock
     steel.cyl(0.05, 0.09, 6, -20.4, HY + 3, -15.4, 0x9a8f7c, 8); steel.cyl(0.04, 0.04, 8.4, -20.4, 6, -15.4, 0xb4632c, 6);
     this.put(floor, 'concrete', false).renderOrder = 2; // big surfaces late: what stands in front saves their pixels
-    this.put(brick, 'brick'); this.put(sheet, 'sheet'); this.put(steel, 'painted'); this.put(glass, 'glass', false);
+    this.put(brick, 'hallBrick'); this.put(sheet, 'hallSheet'); this.put(steel, 'hallSteel'); this.put(glass, 'glass', false);
+    this.newPanes = [panes, skylights].map(g => { const m = this.put(g, 'glass', false); m.visible = false; return m; });
     // painted markings
     const mark = new Geo();
     for (const s of [-1, 1]) { mark.box(0.12, 0.004, 30, s * 6.2, 0.024, 1, 0xd0a030); }
     for (let k = 0; k < 24; k++) mark.box(0.25, 0.004, 0.9, -5.8 + k * 0.5, 0.024, 15.2, k % 2 ? 0x23211d : 0xd0a030, 0, 0.5);
-    this.put(mark, 'painted', false);
+    this.put(mark, 'marks', false);
     // pendant lamps
     this.lampMat = new THREE.MeshStandardMaterial({ color: 0x3a372f, emissive: 0xffd9a0, emissiveIntensity: 0 });
     const shade = new Geo(), bulb = new Geo(); this.hallLights = [];
@@ -169,6 +175,30 @@ export class World {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     this.signMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffa040, emissiveIntensity: 0, roughness: 0.8 });
     const sign = new THREE.Mesh(new THREE.BoxGeometry(11, 1.7, 0.2), this.signMat); sign.position.set(0, 8.4, HZ + 0.55); this.scene.add(sign);
+  }
+
+  // ---------- restoration ----------
+  setRepair(id, v) { // v: 0 ruined .. 1 restored
+    const some = (m, n) => { const c = m.geometry.attributes.position.count, one = c / m.geometry.userData.boxes; m.visible = n > 0; m.geometry.setDrawRange(0, Math.round(m.geometry.userData.boxes * n) * one); };
+    if (mend[id]) mend[id].value = v;
+    if (id === 'roof') {
+      this.patches.forEach((p, k) => { const shut = v * 1.02 >= (k + 1) / this.patches.length, h = ROOF_HOLES[k]; p.tile.visible = shut; p.scrap.visible = !shut; if (shut) weather.holes.value[k].set(999, 999, 999, 999); else weather.holes.value[k].set(...h); });
+      some(this.newPanes[1], v); weather.dry.value = v;
+    }
+    if (id === 'windows') some(this.newPanes[0], v);
+    if (id === 'light') this.bright = v;
+    if (id === 'crane') this.craneOn = v >= 1;
+    if (id === 'crane' && !v) this.craneT = 0;
+  }
+  // where sparks fly while a job is at v
+  repairSpot(id, v) {
+    const r = Math.random, x = lerp(-HX, HX, v), side = r() < 0.5 ? -1 : 1;
+    if (id === 'roof') { const h = ROOF_HOLES[Math.min(4, Math.floor(v * 5))]; return [h[0] + r() * 4, HY - 0.2, h[2] + r() * 4]; }
+    if (id === 'windows') return [x, 3.6 + r() * 3.2, side * (HZ - 0.1)];
+    if (id === 'floor') return [x, 0.1, (r() - 0.5) * 2 * HZ];
+    if (id === 'walls') return [x, r() * 9, side * (HZ - 0.3)];
+    if (id === 'light') return [[-18, -6, 6, 18][Math.min(3, Math.floor(v * 4))], 7, side * 9];
+    return [this.crane.position.x + r() - 0.5, 7.6, this.trolley.position.z + r() - 0.5];
   }
 
   crate(g, x, z, s = 1.4, h = 0.9, y = 0, ry = 0) {
@@ -213,6 +243,13 @@ export class World {
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8), this.screenMat); scr.position.set(18, 1.76, -15.16); this.scene.add(scr);
     const x = cv.getContext('2d'); x.fillStyle = '#04120c'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#7dffbe'; x.font = '18px Consolas, monospace';
     ['FORSCHUNGSPULT', '--------------', '> PLÄNE: 14', '> BEREIT _'].forEach((t, k) => x.fillText(t, 16, 34 + k * 28)); this.screenTex.needsUpdate = true;
+    // blueprint of the hall next to the gate: this is where the restoration starts
+    g.box(2.1, 1.35, 0.07, 12, 1.7, 15.94, 0x6b5a3a);
+    const bp = document.createElement('canvas'); bp.width = 512; bp.height = 320; const q = bp.getContext('2d'); q.fillStyle = '#1d3f5e'; q.fillRect(0, 0, 512, 320); q.strokeStyle = 'rgba(200,225,240,.18)'; for (let k = 0; k < 512; k += 20) { q.strokeRect(k, -1, 20, 330); q.strokeRect(-1, k, 520, 20); }
+    q.strokeStyle = '#d8e8f2'; q.lineWidth = 3; q.strokeRect(56, 130, 400, 120); q.beginPath(); for (let k = 0; k <= 5; k++) { q.moveTo(56 + k * 80, 130); q.lineTo(56 + k * 80, 250); } q.moveTo(56, 205); q.lineTo(456, 205); q.moveTo(40, 130); q.lineTo(472, 130); q.stroke(); q.strokeRect(206, 185, 100, 65); q.strokeRect(80, 60, 20, 70); q.strokeRect(116, 76, 18, 54);
+    q.fillStyle = '#d8e8f2'; q.font = '700 30px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('KERNWERK 9', 170, 50); q.font = '20px Bahnschrift, "Arial Narrow", sans-serif'; q.fillText('BAUPLAN HALLE, INSTANDSETZUNG', 110, 290);
+    const bt = new THREE.CanvasTexture(bp); bt.colorSpace = THREE.SRGBColorSpace; this.boardMat = new THREE.MeshStandardMaterial({ map: bt, emissiveMap: bt, emissive: 0xffffff, emissiveIntensity: 0.03, roughness: 0.9 });
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.18), this.boardMat); board.position.set(12, 1.7, 15.89); board.rotation.y = Math.PI; this.scene.add(board);
     // clutter, all on blocked cells along the walls
     const clutter = [[-15, -15], [-13, -15], [21, 13], [23, 13], [23, 11], [-23, 13], [-23, 11], [-21, 13], [9, 15], [-9, 15], [-7, -15], [23, -13]];
     const r = rng(9);
@@ -420,8 +457,10 @@ export class World {
   update(t, dt, night, horizon, eye) {
     if (this.worn) for (const c of this.worn) { c.rest -= dt; if (c.rest < 0) { c.wear = Math.max(0, c.wear - dt * 0.05); if (c.wear < 0.3) c.done = false; this.drawRocks(c); if (!c.wear) this.worn.delete(c); } }
     const flick = this.lit > 0.02 && this.lit < 0.95 ? (Math.random() < 0.5 ? 0.2 : 1) : 1;
-    this.lampMat.emissiveIntensity = this.lit * 3.2 * flick; this.signMat.emissiveIntensity = this.lit * 1.6;
-    for (const l of this.hallLights) l.intensity = this.lit * flick * lerp(26, 48, night) * [2.4, 1.4, 1][this.quality];
+    this.lampMat.emissiveIntensity = this.lit * 3.2 * flick * (1 + 0.5 * (this.bright || 0)); this.signMat.emissiveIntensity = this.lit * 1.6;
+    for (const l of this.hallLights) l.intensity = this.lit * flick * lerp(26, 48, night) * [2.4, 1.4, 1][this.quality] * (1 + 0.45 * (this.bright || 0));
+    if (this.craneOn && this.lit > 0.5) this.craneT += dt; this.crane.position.x = this.trolley.position.x = -12 + Math.sin(this.craneT * 0.11) * 2.3; this.trolley.position.z = 8 * Math.cos(this.craneT * 0.17);
+    this.boardMat.emissiveIntensity = 0.03 + this.lit * 0.04;
     this.leverOn = lerp(this.leverOn, this.f.gridOn ? 1 : 0, Math.min(1, dt * 7)); this.lever.rotation.z = lerp(0.5, 2.5, this.leverOn);
     this.trafoLamp.color.set(this.f.gridOn ? 0x30ff70 : 0xff2a10);
     const g = this.coreGlow * (0.88 + Math.sin(t * 2.1) * 0.12);
