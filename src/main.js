@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { JOBS, ONEWAY, PASSIVE, BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS, EXTENSIONS } from './data.js';
 import { Backup, pack, unpack } from './backup.js';
-import { ACTIONS, CONTROL_PREFS, applyTouch, arrange } from './controls.js';
+import { ACTIONS, SLOTS, CONTROL_PREFS, applyTouch, arrange } from './controls.js';
 import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
 import { World, SPOTS, ROOF_HOLES, insideHall } from './world.js';
@@ -122,7 +122,7 @@ class Game {
   capture(action) { // waits for the next key and gives it to the action
     this.input.capture = (code, key) => {
       const b = this.input.binds; let note = '';
-      if (code !== 'Escape') { note = b.refuse(code); if (note) return this.hud.controls({ wait: action, note }); const other = b.bind(action, code, key); if (other) note = `Getauscht: „${ACTIONS[other]}“ liegt jetzt auf ${b.name(other)}.`; }
+      if (code !== 'Escape' || action === 'Escape') { note = b.refuse(action, code); if (note) return this.hud.controls({ wait: action, note }); const other = b.bind(action, code, key); if (other) note = `Getauscht: „${ACTIONS[other]}“ liegt jetzt auf ${b.name(other)}.`; }
       this.input.capture = null; write(PREFS, this.prefs); this.applyPrefs(); this.hud.controls({ note });
     };
     this.hud.controls({ wait: action });
@@ -167,7 +167,8 @@ class Game {
   pause() { if (this.state !== 'play') return; this.save(); this.state = 'pause'; this.drag = null; this.input.unlock(); this.hud.pause(this.prefs); this.backup.push(); }
   panel(fn) { this.state = 'panel'; this.drag = null; this.build = null; this.tray = false; this.input.fire = false; this.input.unlock(); fn(); this.audio.play('ui'); }
   command(cmd, arg) {
-    this.audio.start(); this.audio.play('ui'); const f = this.factory; this.input.capture = null;
+    this.audio.start(); this.audio.play('ui'); const f = this.factory, wait = this.input.capture; this.input.capture = null;
+    if (wait && cmd === 'bind' && arg === this.hud.waiting) return wait('Mouse0'); // a second click on the same field means the left button
     switch (cmd) {
       case 'new': this.start(); break;
       case 'continue': this.load(); break;
@@ -209,12 +210,11 @@ class Game {
     if (this.state === 'panel') { if (['Escape', 'KeyE', 'KeyT', 'KeyJ', 'KeyG', 'KeyQ'].includes(code)) { this.input.use = false; this.resume(); } return; }
     if (this.state === 'pause') { if (code === 'Escape') this.resume(); return; }
     if (this.state !== 'play') return;
-    const n = /^Digit(\d)$/.exec(code);
-    if (n) { const t = this.buildList()[(+n[1] + 9) % 10]; if (t) this.select(t); }
+    const t = this.buildList()[SLOTS.indexOf(code)]; if (t) this.select(t);
     switch (code) {
-      case 'Minus': case 'Equal': case 'BracketLeft': { const t = this.buildList()[{ Minus: 10, Equal: 11, BracketLeft: 12 }[code]]; if (t) this.select(t); break; }
       case 'KeyE': this.interact(); break;
-      case 'KeyR': this.rotate(1); break;
+      case 'KeyR': case 'WheelDown': this.rotate(1); break;
+      case 'WheelUp': this.rotate(-1); break;
       case 'KeyB': this.select(this.build ? null : this.last); break;
       case 'KeyX': if (this.factory.coreOn) { this.build = null; this.drag = null; this.tray = false; this.removing = !this.removing; this.audio.play('ui'); } break;
       case 'KeyT': if (this.factory.coreOn) this.panel(() => this.hud.lab()); else this.hud.toast('Das Forschungspult braucht erst Strom und den Kern', true); break;
