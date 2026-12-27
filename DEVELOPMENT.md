@@ -1,0 +1,42 @@
+# CoreFactory: Entwicklung
+
+Reines JavaScript (ES-Module) mit Three.js r170 aus `vendor/`. Kein Build-Schritt, keine Pakete, keine Asset-Dateien.
+
+## Starten
+
+`start.cmd` oder `python tools/serve.py [port] [--lan] [--open]`, Standard ist http://localhost:5174. Jeder andere Webserver geht auch, `file://` nicht.
+
+Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Steuerung.
+
+## Aufbau
+
+| Datei | Inhalt |
+| --- | --- |
+| `src/data.js` | Alle Spielwerte und Texte: Materialien, Rezepte, Gebäude, Forschung, Erzadern, Tonbänder, Vor- und Abspann |
+| `src/story.js` | Die Ziele der Reihe nach, mit Texten und Bedingung |
+| `src/factory.js` | Simulation: Raster, Bänder, Maschinen, Strom, Forschung, Speichern. Kennt keine Grafik |
+| `src/machines.js` | Maschinen-, Band- und Materialmodelle (Instancing), Bauvorschau, Symbole |
+| `src/world.js` | Halle, Hof, Gelände, Stadt, Kollisionen |
+| `src/gfx.js` | Prozedurale Texturen, Himmel, Regen, Partikel, Blitz |
+| `src/player.js` | Bewegung, Akku, Roboterarm |
+| `src/main.js` | Spielablauf, Bauen, Benutzen, Zwischensequenzen, Licht und Tageszeit |
+| `src/hud.js`, `src/style.css`, `index.html` | Anzeige und Menüs |
+| `src/input.js`, `src/audio.js` | Eingabe, erzeugte Geräusche und Musik |
+
+## Regeln der Simulation
+
+- Ein Feld ist 2 × 2 m. Richtung 0 zeigt nach +z (Süden), 1 nach +x, 2 nach -z, 3 nach -x.
+- Maschinen nehmen von hinten und von den Seiten an und geben vorne aus. Der Kern nimmt alles an und füllt das Lager.
+- Zu wenig Strom hält nichts an, alles läuft nur langsamer.
+- Die Kernausgabe lässt von Baumaterial immer 40 Stück übrig, damit niemand sich festfährt.
+- Abreißen gibt alles zurück.
+
+## Testen
+
+`tools/playtest.js` spielt den ganzen Fortschritt ohne Grafik in unter einer Sekunde durch. Im Spiel, sobald der Kern wach ist, in der Browser-Konsole:
+
+```js
+(await import('/tools/playtest.js')).run()
+```
+
+Das Ergebnis nennt die Spielzeit je Forschung oder die Stelle, an der es hängt. `game.simulate(60)` spult eine Minute vor.

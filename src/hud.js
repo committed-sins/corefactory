@@ -1,0 +1,89 @@
+// DOM interface: visor read-outs, build bar, research, machine and pause panels.
+import { ITEMS, BUILDINGS, TECHS, RECIPES } from './data.js';
+const $ = s => document.querySelector(s);
+const STATUS = { ok: 'läuft', noinput: 'wartet auf Material', full: 'Ausgang voll', nopower: 'kein Strom', idle: 'bereit' };
+
+export class Hud {
+  constructor(game, icons) {
+    this.g = game; this.icons = icons; this.cache = {}; this.fresh = new Set(); this.last = {}; this.panelId = null; this.sel = null;
+    $('.cells').innerHTML = '<i></i>'.repeat(10); this.stockEls = {};
+    $('#bar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) game.select(b.dataset.t); });
+    $('#panel').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) game.command(b.dataset.do, b.dataset.arg); });
+    $('#panel').addEventListener('input', e => { if (e.target.dataset.set) game.setting(e.target.dataset.set, e.target.value); });
+  }
+  set(sel, html) { if (this.cache[sel] === html) return; this.cache[sel] = html; $(sel).innerHTML = html; }
+  img(id) { return `<img src="${this.icons[id]}" alt="">`; }
+  cost(cost, n = 1) { return Object.entries(cost).map(([k, v]) => `<span class="cost${(this.g.factory.stock[k] || 0) < v * n ? ' no' : ''}" title="${ITEMS[k].name}">${this.img(k)}${v * n}</span>`).join(''); }
+  show(on) { $('#hud').hidden = !on; $('#touch').toggleAttribute('data-off', !on); }
+  toast(text, bad) { const d = document.createElement('div'); d.textContent = text; if (bad) d.className = 'bad'; const t = $('#toasts'); if (t.lastChild?.textContent === text) return; t.append(d); while (t.children.length > 4) t.firstChild.remove(); setTimeout(() => d.remove(), 3600); }
+  say(text) { $('#say').textContent = text; $('#say').classList.add('on'); clearTimeout(this.sayT); this.sayT = setTimeout(() => $('#say').classList.remove('on'), 2600 + text.length * 55); this.g.audio.voice(text.length); }
+
+  bar() {
+    const g = this.g, f = g.factory, list = g.buildList();
+    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n < 10 ? (n + 1) % 10 : ['ß', '´'][n - 10]}</span>${this.img(t)}</button>`).join(''));
+    let hint = '';
+    if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>R</kbd> oder Mausrad dreht, <kbd>Rechtsklick</kbd> beendet`}`; } else if (g.removing) hint = '<b>Abbau</b><br>Klick auf ein Gebäude reißt es ab. Du bekommst alles Material zurück.' + (g.input.touch ? '' : ' <kbd>X</kbd> beendet.');
+    this.set('#hint', hint);
+  }
+  update() {
+    const g = this.g, f = g.factory, p = g.player, pct = Math.ceil(p.battery / p.max * 100);
+    const goal = g.goal, [a, n] = goal.progress(g);
+    this.set('#goal h2', goal.title); this.set('#goal p', goal.text); this.set('#goal span', n > 1 ? `${Math.min(a, n)} von ${n}` : ''); $('#goal .meter').style.display = n > 1 ? '' : 'none'; $('#goal .meter i').style.width = `${Math.min(1, a / n) * 100}%`;
+    this.set('#bat b', `${pct} %`); const on = Math.ceil(pct / 10); if (this.cache.cells !== on) { this.cache.cells = on; document.querySelectorAll('.cells i').forEach((e, k) => e.classList.toggle('on', k < on)); }
+    $('#energy').classList.toggle('low', pct <= 15); $('#visor').classList.toggle('low', g.state === 'play' && (!g.flags.charged || pct <= 10));
+    const pw = f.power; this.set('#grid', f.gridOn ? `Netz ${Math.round(pw.demand)} von ${Math.round(pw.supply)} kW${pw.ratio < 0.99 ? ', überlastet!' : ''}` : ''); $('#grid').classList.toggle('bad', f.gridOn && pw.ratio < 0.99);
+    if (f.coreOn) for (const id in ITEMS) {
+      const v = f.stock[id] || 0; if (!v && !this.stockEls[id]) continue;
+      let e = this.stockEls[id]; if (!e) { e = this.stockEls[id] = document.createElement('div'); e.title = ITEMS[id].name; e.innerHTML = `${this.img(id)}<span></span>`; const ids = Object.keys(ITEMS), next = ids.slice(ids.indexOf(id) + 1).find(q => this.stockEls[q]); $('#stock').insertBefore(e, next ? this.stockEls[next] : null); }
+      if (this.last[id] !== v) { e.lastChild.textContent = v; e.classList.toggle('up', v > (this.last[id] ?? 0)); clearTimeout(e.t); e.t = setTimeout(() => e.classList.remove('up'), 350); this.last[id] = v; }
+    }
+    this.bar();
+    if (this.panelId === 'lab') this.lab(); else if (this.panelId === 'machine') this.machine();
+  }
+  prompt(html, hot) { this.set('#prompt', html); $('#cross').classList.toggle('hot', !!hot); }
+  waypoint(x, y, dist, show) { const w = $('#wp'); w.style.display = show ? '' : 'none'; if (show) { w.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; this.set('#wp span', `${Math.round(dist)} m`); } }
+
+  panel(id, html, cls = '') { this.panelId = id; const p = $('#panel'); p.hidden = !id; p.className = cls; if (id) { this.cache['#panel'] = html; p.innerHTML = html; } }
+  menu(hasSave) {
+    this.panel('menu', `<div><h1>Core<br>Factory</h1><p>Du bist K-17, ein vergessener Roboter in einer vergessenen Fabrik. Heute Nacht zieht ein Gewitter auf.</p>
+      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}<button class="btn alt" data-do="help">Steuerung</button></div>`, 'menu');
+  }
+  askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
+  keysHtml() {
+    if (this.g.input.touch) return '<p>Links wischen: laufen (ganz nach oben: rennen). Rechts wischen: umsehen. „E“ benutzt Dinge und baut Erz ab, solange du hältst. Zum Bauen unten ein Gebäude antippen, zielen und „Setzen“ drücken. Bei Förderbändern „Setzen“ halten und die Strecke ziehen.</p>';
+    return `<div class="keys">${[['W A S D', 'laufen'], ['Umschalt', 'rennen'], ['Leertaste', 'springen'], ['E', 'benutzen, Maschine öffnen, auf einer Ader halten: von Hand abbauen'], ['1 bis 0', 'Gebäude wählen, Linksklick baut'], ['R, Mausrad', 'drehen'], ['Rechtsklick, B', 'Bauen beenden, letztes Gebäude wieder wählen'], ['X', 'abbauen'], ['T', 'Forschung'], ['J', 'gefundene Tonbänder'], ['F', 'Lampe'], ['Esc', 'Pause']].map(([a, b]) => `<span><kbd>${a}</kbd></span><span>${b}</span>`).join('')}</div>`;
+  }
+  help(back) { this.panel('help', `<div class="card"><h1>Steuerung</h1>${this.keysHtml()}<button class="btn" data-do="${back}">Zurück</button></div>`); }
+  pause(s) {
+    this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><h2>Einstellungen</h2>
+      <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label><label class="row"><span>Mausempfindlichkeit</span><input type="range" min=".3" max="2.5" step=".1" value="${s.sens}" data-set="sens"></label>
+      <label class="row"><span>Musik</span><select data-set="music"><option value="1"${s.music ? ' selected' : ''}>an</option><option value="0"${s.music ? '' : ' selected'}>aus</option></select></label>
+      <label class="row"><span>Grafik</span><select data-set="q">${['Einfach', 'Mittel', 'Hoch'].map((n, k) => `<option value="${k}"${s.q === k ? ' selected' : ''}>${n}</option>`).join('')}</select><small>gilt nach dem Neuladen</small></label><h2>Steuerung</h2>${this.keysHtml()}</div>`);
+  }
+  lab() {
+    const f = this.g.factory, sel = this.sel ||= Object.keys(TECHS).find(t => f.techState(t) === 'open') || 'press', t = TECHS[sel], st = f.techState(sel);
+    const node = id => { const q = TECHS[id], s = f.techState(id); return `<button class="tech ${s}${id === sel ? ' sel' : ''}" style="grid-column:${q.x + 1};grid-row:${q.y + 1}" data-do="tech" data-arg="${id}"><b>${q.name}</b><span>${s === 'done' ? '<i>erforscht</i>' : s === 'active' ? `<i>${Math.floor(f.research.t / q.time * 100)} %</i>` : this.cost(q.cost)}</span></button>`; };
+    const need = (t.req || []).filter(r => !f.tech.has(r)).map(r => TECHS[r].name).join(' und ');
+    const html = `<div class="card lab"><h1>Forschungspult</h1><div class="tree">${Object.keys(TECHS).map(node).join('')}</div><div class="detail"><div><b>${t.name}</b><p>${t.desc}</p>${need ? `<p>Zuerst nötig: ${need}</p>` : ''}</div><div>
+      ${st === 'open' ? `<button class="btn" data-do="research" data-arg="${sel}"${f.research || !f.canPay(t.cost) ? ' disabled' : ''}>${f.research ? 'Pult ist beschäftigt' : f.canPay(t.cost) ? 'Erforschen' : 'Material fehlt'}</button>` : ''}<button class="btn alt" data-do="resume">Schließen</button></div></div></div>`;
+    if (this.panelId !== 'lab') return this.panel('lab', html);
+    if (this.cache['#panel'] !== html) { const s = $('.tree').scrollLeft, had = document.activeElement?.dataset?.arg; this.panel('lab', html); $('.tree').scrollLeft = s; if (had) $(`.tech[data-arg="${had}"]`)?.focus(); }
+  }
+  machine() {
+    const e = this.g.open, f = this.g.factory, b = BUILDINGS[e.type], bag = o => Object.entries(o).filter(q => q[1]).map(([k, v]) => `<span class="cost">${this.img(k)}${v} ${ITEMS[k].name}</span>`).join('') || 'leer';
+    let body = '';
+    if (e.type === 'assembler') body = `<h2>Rezept</h2>${f.recipes('assembler').map(r => `<button class="opt${r.id === e.recipe ? ' sel' : ''}" data-do="recipe" data-arg="${r.id}">${this.img(r.id)}${ITEMS[r.id].name}</button>`).join('')}<p>Braucht: ${this.need(RECIPES.assembler.find(r => r.id === e.recipe))}</p>`;
+    if (e.type === 'dispenser') body = `<h2>Ausgeben</h2>${Object.keys(ITEMS).filter(i => i === e.item || f.stock[i] !== undefined).map(i => `<button class="opt${i === e.item ? ' sel' : ''}" data-do="item" data-arg="${i}">${this.img(i)}${ITEMS[i].name} (${f.stock[i] || 0})</button>`).join('')}`;
+    if (RECIPES[e.type] && e.type !== 'assembler') body = `<h2>Kann herstellen</h2>${f.recipes(e.type).map(r => `<p>${this.need(r)} wird zu ${bag(r.out)}</p>`).join('')}`;
+    const html = `<div class="card"><h1>${b.name}</h1><p>${b.desc}</p><p>Zustand: <b>${STATUS[e.status]}</b></p>${body}${e.type === 'solar' ? '' : `<h2>Eingang</h2>${bag(e.in)}<h2>Ausgang</h2>${bag(e.out)}`}<p><button class="btn" data-do="resume">Schließen</button><button class="btn alt" data-do="scrap">Abreißen</button></p></div>`;
+    if (this.panelId !== 'machine' || this.cache['#panel'] !== html) this.panel('machine', html);
+  }
+  need(r) { return Object.entries(r.in).map(([k, v]) => `<span class="cost">${this.img(k)}${v} ${ITEMS[k].name}</span>`).join(''); }
+  tape(l) { this.panel('tape', `<div class="card"><h1>${l.title}</h1><p style="font-size:18px;line-height:1.6">${l.text}</p><button class="btn" data-do="resume">Weiter</button></div>`); }
+  tapes(all, found) { this.panel('tapes', `<div class="card"><h1>Ilses Tonbänder</h1><p>${found.length} von ${all.length} gefunden</p>${all.filter(l => found.includes(l.id)).map(l => `<h2>${l.title}</h2><p>${l.text}</p>`).join('')}<button class="btn" data-do="resume">Schließen</button></div>`); }
+  ending(time, tapes) { this.panel('end', `<div class="card"><h1>Das Licht ist wieder an</h1><p>Du hast Kernwerk 9 in ${Math.max(1, Math.round(time / 60))} Minuten Spielzeit zurück ins Leben geholt und ${tapes} von 7 Tonbändern gefunden.</p><p>Der Kern liefert jetzt 300 kW. Bau weiter, so viel du magst.</p><button class="btn" data-do="resume">Weiterbauen</button></div>`); }
+  caption(text) { const p = $('#cine p'); if (text) p.textContent = text; p.classList.toggle('on', !!text); }
+  cine(on) { $('#cine').classList.toggle('on', on); if (!on) this.caption(''); }
+  boot(text) { $('#boot').textContent = text; }
+  fade(v) { $('#fade').style.opacity = v; } flash(v) { $('#flash').style.opacity = v; }
+}

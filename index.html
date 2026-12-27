@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>CoreFactory</title>
+<meta name="claude:search" content="First-person factory-building game in German. You are K-17, a forgotten robot woken by a lightning strike in an abandoned factory: restore the power, recharge, then build conveyor belts, drills, furnaces and assemblers, research new technology and explore outside. 3D, story-driven automation game in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314110d'/%3E%3Cpath d='M18 3 7 18h7l-2 11 13-16h-8z' fill='%23ffb84a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="visor"></div>
+<div id="hud" hidden>
+  <section id="goal"><h2></h2><p></p><div class="meter"><i></i></div><span></span></section>
+  <section id="stock" aria-label="Lager"></section>
+  <section id="energy"><div id="bat"><b></b><div class="cells"></div></div><div id="grid"></div></section>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="wp"><i></i><span></span></div>
+  <nav id="bar"></nav>
+  <div id="hint"></div>
+</div>
+<div id="touch">
+  <button id="tPause">II</button><button id="tLab">Forschung</button><button id="tDel">Abbau</button><button id="tBuild">Bauen</button>
+  <button id="tRot">Drehen</button><button id="tFire">Setzen</button><button id="tJump">Sprung</button><button id="tUse">E</button>
+</div>
+<div id="toasts"></div>
+<div id="say"></div>
+<div id="fade"></div><div id="flash"></div>
+<pre id="boot"></pre>
+<div id="cine"><p></p><small>Leertaste oder Tippen überspringt</small></div>
+<div id="panel" hidden></div>
+<noscript>CoreFactory braucht JavaScript.</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

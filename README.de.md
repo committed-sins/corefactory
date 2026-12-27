@@ -4,9 +4,32 @@
 
 **Ein Fabrik-Aufbauspiel mit Geschichte.** Bau Maschinen, verbinde sie zu Produktionslinien und lass deine Fabrik wachsen. Leicht zu lernen, ohne die Komplexität der großen Fabrikspiele.
 
-## Stand
+![Die Fabrikhalle bei Nacht](screenshots/halle-nacht.jpg)
+![Der Hof am Abend](screenshots/hof-abend.jpg)
 
-CoreFactory steht ganz am Anfang. Es gibt noch nichts zu spielen.
+## Geschichte
+
+Du bist K-17, ein alter Roboter in einer verlassenen Fabrik, die seit 41 Jahren vom Stromnetz getrennt ist. Eines Nachts schlägt der Blitz ein und lädt dich gerade so weit auf, dass du aufwachst. Finde die Hauptsicherung, schalte das Werk wieder ans Netz, lade dich voll auf und bau dann deine erste Produktionslinie. Sieben Tonbänder in und um die Fabrik erzählen, warum jemand wollte, dass du wieder aufwachst.
+
+## Das steckt drin
+
+- **Ego-Perspektive, drinnen und draußen**: Halle, Hof, Erzadern, Hügel und eine Stadt am Horizont.
+- **Produktionslinien**: Bohrer, Schmelzöfen, Pressen, Montageroboter und mehr, verbunden mit Förderbändern, die du mit der Maus ziehst.
+- **Einfache Regeln**: Jede Maschine braucht ein Feld, nimmt Material von hinten und von den Seiten an und gibt es vorne aus. Alles, was im Kern landet, ist dein Baumaterial.
+- **Forschung**: 14 Technologien schalten Kupfer, Kohle, Kristalle, Stahl, neue Maschinen und Verbesserungen für den Roboter frei.
+- **Ein Ende**: Bau Kernzellen und zünde den Kern wieder. Danach kannst du weiterbauen.
+
+## Spielen
+
+Die erste spielbare Version läuft im Browser. Unter Windows mit installiertem Python reicht ein Doppelklick auf `start.cmd`. Sonst:
+
+```bash
+python tools/serve.py --open
+```
+
+Am besten mit Maus und Tastatur. Eine einfache Touch-Steuerung gibt es auch. Wie das Spiel innen aufgebaut ist: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+Alles im Spiel erzeugt das Programm beim Laden selbst: Modelle, Texturen, Himmel und Geräusche. Gebaut mit [Three.js](https://threejs.org), ohne Game-Engine.
 
 ## Wünsche und Fehler
 

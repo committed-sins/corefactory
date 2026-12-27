@@ -4,9 +4,32 @@
 
 **A factory-building game with a story.** Build machines, connect them into production lines and keep your factory growing. Easy to get into, without the complexity of the big factory games.
 
-## Status
+![The factory hall at night](screenshots/halle-nacht.jpg)
+![The yard at dusk](screenshots/hof-abend.jpg)
 
-CoreFactory is at the very beginning. There is nothing to play yet.
+## Story
+
+You are K-17, an old robot in an abandoned factory that was cut off from the grid 41 years ago. One night lightning strikes and gives you just enough charge to wake up. Find the main fuse, reconnect the factory, recharge at your dock, and then build your first production line. Seven tapes hidden in and around the factory tell you why someone wanted you to wake up.
+
+## What's in it
+
+- **First person, inside and outside**: the hall, the yard, ore veins, hills and a city on the horizon.
+- **Production lines**: drills, furnaces, presses, assemblers and more, connected by belts you draw with the mouse.
+- **Simple rules**: every machine fills one square, takes goods from the back and the sides and hands them out at the front. Everything delivered to the core is your building material.
+- **Research**: 14 technologies unlock copper, coal, crystals, steel, new machines and upgrades for the robot.
+- **An ending**: rebuild the core cells and light the core again. After that you can keep building.
+
+## Play
+
+The first playable version runs in the browser. The game itself is in German. On Windows with Python installed, double-click `start.cmd`. On any system:
+
+```bash
+python tools/serve.py --open
+```
+
+Best played with mouse and keyboard. Touch controls exist but are basic. How it works inside: [DEVELOPMENT.md](DEVELOPMENT.md) (in German).
+
+Everything in the game is made by the program while it loads: models, textures, sky and sounds. Built with [Three.js](https://threejs.org), without a game engine.
 
 ## Ideas and bugs
 
