@@ -54,9 +54,28 @@ export class Hud {
   panel(id, html, cls = '') { this.panelId = id; const p = $('#panel'); p.hidden = !id; p.className = cls; if (id) { this.cache['#panel'] = html; p.innerHTML = html; } }
   menu(hasSave) {
     this.panel('menu', `<div><h1>Core<br>Factory</h1><p>Du bist K-17, ein vergessener Roboter in einer vergessenen Fabrik. Heute Nacht zieht ein Gewitter auf.</p>
-      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}<button class="btn alt" data-do="controls">Steuerung</button><button class="btn alt" data-do="saves">Spielstand sichern</button></div>`, 'menu');
+      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}${this.g.shared?.info ? '<button class="btn alt" data-do="world">Gemeinsame Welt</button>' : ''}<button class="btn alt" data-do="controls">Steuerung</button><button class="btn alt" data-do="saves">Spielstand sichern</button></div>`, 'menu');
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
+  // The world on the server: everybody may play it, the password allows saving, replacing and restarting it
+  world({ note = '' } = {}) {
+    const S = this.g.shared, i = S.info, time = t => new Date(t).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), facts = c => `${+c.buildings || 0} Gebäude, ${+c.tech || 0} Forschungen, ${Math.round((+c.played || 0) / 60)} min gespielt`;
+    const state = i.empty ? 'Die Welt ist noch leer.' : `Stand vom ${time(i.at)}: ${facts(i)}.`, how = S.editor ? 'Was du hier baust, wird für alle gespeichert. Am besten spielt immer nur einer gleichzeitig.' : 'Du spielst auf einer eigenen Kopie. Was du baust, bleibt in diesem Browser.';
+    const play = i.empty && !S.editor ? '' : `<button class="btn" data-do="world-do" data-arg="play">${i.empty ? 'Welt beginnen' : !S.editor && S.local ? 'Neuen Stand holen und spielen' : 'Welt spielen'}</button>`, copy = !S.editor && S.local ? '<button class="btn alt" data-do="world-do" data-arg="copy">Meine Kopie weiterspielen</button>' : '';
+    const admin = i.locked ? '' : !S.editor ? '<h2>Für alle speichern</h2><p>Mit dem Passwort spielst du in der Welt selbst statt auf einer Kopie.</p><input id="key" type="password" autocomplete="current-password" aria-label="Passwort"><button class="btn alt" data-do="world-do" data-arg="unlock">Freischalten</button>'
+      : `<h2>Spielstand hineinladen</h2><p>Er ersetzt die Welt für alle. Der bisherige Stand bleibt unten als Sicherung.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Kopierter Spielstand"></textarea><button class="btn alt" data-do="world-do" data-arg="text">Text hineinladen</button>${this.g.hasSave() ? '<button class="btn alt" data-do="world-ask" data-arg="own">Mein eigenes Spiel hineinladen</button>' : ''}
+        <h2>Verwalten</h2>${i.empty ? '' : '<button class="btn alt" data-do="world-ask" data-arg="restart">Welt neu starten</button>'}<button class="btn alt" data-do="world-do" data-arg="lock">Abmelden</button><div id="copies"></div>`;
+    this.panel('world', `<div class="card"><h1>Gemeinsame Welt</h1><p>${state}</p><p>${how}</p>${play}${copy}${admin}<div class="foot"><p>${note}</p><button class="btn" data-do="back">Zurück</button></div></div>`);
+    if (!S.editor) return;
+    S.copies().then(l => {
+      if (this.panelId !== 'world' || !l.length) return; $('#copies').innerHTML = '<h2>Ältere Stände</h2>';
+      for (const c of l) { const e = document.createElement('div'), t = document.createElement('span'), k = document.createElement('button'); e.className = 'copy'; t.textContent = `${time(c.at)}, ${facts(c)}`; k.className = 'btn alt'; k.dataset.do = 'world-ask'; k.dataset.arg = `restore:${+c.rev}`; k.textContent = 'Zurückholen'; e.append(t, k); $('#copies').append(e); }
+    }).catch(() => { if (this.panelId === 'world') $('#copies').textContent = 'Die älteren Stände sind gerade nicht erreichbar.'; });
+  }
+  askWorld(what) {
+    const [title, text, yes] = { restart: ['Welt neu starten?', 'Die Welt beginnt für alle von vorne. Der bisherige Stand bleibt als Sicherung und lässt sich zurückholen.', 'Neu starten'], own: ['Eigenes Spiel hineinladen?', 'Dein eigenes Spiel ersetzt die Welt für alle. Der bisherige Stand bleibt als Sicherung.', 'Hineinladen'], restore: ['Älteren Stand zurückholen?', 'Er ersetzt die Welt für alle. Der jetzige Stand bleibt als Sicherung.', 'Zurückholen'] }[what.split(':')[0]];
+    this.panel('ask', `<div class="card"><h1>${title}</h1><p>${text}</p><button class="btn" data-do="world-do" data-arg="${what}">${yes}</button><button class="btn alt" data-do="world">Zurück</button></div>`);
+  }
   text(s) { return s.replace(/\{(\w+)\}/g, (_, a) => this.g.input.name(a)); } // {KeyT} becomes the key the player chose
   // Controls: every key can be clicked and replaced; phones get their own options
   controls({ wait, note } = {}) {
@@ -75,8 +94,8 @@ export class Hud {
     $('#panel .card').scrollTop = top || 0;
   }
   saves({ code = '', note = '' } = {}) {
-    const b = this.g.backup, time = t => new Date(t).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), has = this.g.hasSave();
-    this.panel('saves', `<div class="card"><h1>Spielstand sichern</h1><p id="cloud">${b.db ? 'Dein Werk wird jede Minute zusätzlich außerhalb dieses Browsers gesichert.' : 'Dein Werk liegt nur in diesem Browser. Kopier es, bevor du Browserdaten löschst.'}</p>
+    const b = this.g.backup, time = t => new Date(t).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), has = this.g.hasSave(this.g.slot), shared = this.g.slot !== 'corefactory-save-v1' && this.g.state !== 'menu';
+    this.panel('saves', `<div class="card"><h1>Spielstand sichern</h1><p id="cloud">${shared ? (this.g.shared.live ? 'Du spielst in der gemeinsamen Welt. Sie wird auf dem Server gespeichert.' : 'Du spielst auf einer Kopie der gemeinsamen Welt. Sie liegt nur in diesem Browser.') : b.db ? 'Dein Werk wird jede Minute zusätzlich außerhalb dieses Browsers gesichert.' : 'Dein Werk liegt nur in diesem Browser. Kopier es, bevor du Browserdaten löschst.'}</p>
       <button class="btn" data-do="copy-save"${has ? '' : ' disabled'}>Spielstand kopieren</button><h2>Spielstand laden</h2><p>Füge hier einen kopierten Spielstand ein. Er ersetzt den aktuellen.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Kopierter Spielstand"></textarea>
       <button class="btn alt" data-do="load-save">Text laden</button><div id="copies"></div><div class="foot"><p>${note}</p><button class="btn" data-do="back">Zurück</button></div></div>`);
     $('#code').value = code; if (code) $('#code').select(); if (!b.db) return;
@@ -86,7 +105,7 @@ export class Hud {
     }).catch(() => { if (this.panelId === 'saves') $('#copies').textContent = 'Die Sicherungen sind gerade nicht erreichbar.'; });
   }
   pause(s) {
-    this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><button class="btn alt" data-do="controls">Steuerung anpassen</button><button class="btn alt" data-do="saves">Spielstand sichern</button><h2>Einstellungen</h2>
+    this.panel('pause', `<div class="card"><h1>Pause</h1><p>${this.g.slot === 'corefactory-save-v1' ? 'Dein Werk wird automatisch gespeichert.' : this.g.shared.live ? 'Gemeinsame Welt: Sie wird automatisch für alle gespeichert.' : 'Kopie der gemeinsamen Welt: Sie wird nur in diesem Browser gespeichert.'}</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><button class="btn alt" data-do="controls">Steuerung anpassen</button><button class="btn alt" data-do="saves">Spielstand sichern</button><h2>Einstellungen</h2>
       <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label>
       <label class="row"><span>Musik</span><input type="range" min="0" max="1" step=".05" value="${s.music}" data-set="music"></label>
       <label class="row"><span>Regen</span><input type="range" min="0" max="2" step=".1" value="${s.rain}" data-set="rain"></label>

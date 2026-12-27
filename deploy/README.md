@@ -1,15 +1,31 @@
 # CoreFactory auf dem Server betreiben
 
-Zieladresse ist **https://corefactory.highgroup.at**, die Kurzadresse https://cf.highgroup.at leitet dorthin weiter. Das Spiel besteht nur aus statischen Dateien: Ein kleiner nginx-Container liefert sie aus, gerechnet wird im Browser.
+Zieladresse ist **https://corefactory.highgroup.at**, die Kurzadresse https://cf.highgroup.at leitet dorthin weiter. Gerechnet wird im Browser. Der Container (`tools/server.mjs`, Node ohne Pakete) liefert die Dateien aus und bewahrt die gemeinsame Welt auf.
 
 ```text
 /opt/highgroup-at/
 ├── caddy/              Reverse-Proxy für alle Spiele, eine Datei pro Spiel in conf/sites/
 ├── highground/
-└── corefactory/        docker-compose.yml, update.sh, .env (nur bei Bedarf)
+└── corefactory/        docker-compose.yml, update.sh, .env
 ```
 
 Aufbau und Reverse-Proxy sind dieselben wie bei [Highground](https://github.com/highgroup-at/highground/blob/main/deploy/README.md). Verbunden sind Spiel und Proxy nur über das Docker-Netz `highgroup`, der Container veröffentlicht keinen Host-Port.
+
+## Gemeinsame Welt
+
+Alle können die Welt laden und auf einer eigenen Kopie spielen. Speichern, ersetzen und neu starten geht nur mit dem Passwort aus `/opt/highgroup-at/corefactory/.env` (Besitzer `root:corefactory`, Rechte `0640`):
+
+```dotenv
+COREFACTORY_WORLD_KEY='<mindestens 8 Zeichen>'
+```
+
+Ohne Passwort ist die Welt nur lesbar. Nach einer Änderung den Container neu anlegen: `cd /opt/highgroup-at/corefactory && docker compose up -d --wait`.
+
+Die Welt liegt im Docker-Volume `corefactory_data` als `world.json`, ältere Stände unter `copies/` (die letzten 150, beim Spielen höchstens alle zehn Minuten einer, vor jedem Ersetzen und Neustart immer). Das Volume nicht löschen. Sichern:
+
+```bash
+docker run --rm -v corefactory_data:/data:ro -v "$PWD":/out alpine tar czf /out/corefactory-welt.tgz -C /data .
+```
 
 ## Release und Updates
 
@@ -52,6 +68,6 @@ Der Spielstand liegt im Browser und gilt pro Adresse. Einen vorhandenen Stand au
 
 ```bash
 docker build -t corefactory:test .
-docker run --rm -p 127.0.0.1:8091:8080 --read-only --tmpfs /tmp corefactory:test
+docker run --rm -p 127.0.0.1:8091:8080 -e COREFACTORY_WORLD_KEY=nur-lokal corefactory:test
 # http://localhost:8091
 ```

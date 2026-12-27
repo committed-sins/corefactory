@@ -8,9 +8,14 @@ services:
     container_name: corefactory
     restart: unless-stopped
     # no host port: only the reverse proxy in the network "highgroup" reaches corefactory:8080
+    environment:
+      # password for saving and restarting the shared world, at least 8 characters; set it in .env, empty = read-only
+      COREFACTORY_WORLD_KEY: ${COREFACTORY_WORLD_KEY:-}
+    volumes:
+      - data:/data         # the shared world and its older versions, keep this volume
     cpus: "0.5"
-    mem_limit: 128m
-    memswap_limit: 128m
+    mem_limit: 256m
+    memswap_limit: 256m
     pids_limit: 50
     cpu_shares: 512        # under load other containers (default 1024) get priority
     read_only: true
@@ -23,6 +28,9 @@ services:
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  data:
 
 networks:
   highgroup:

@@ -13,11 +13,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node tools/server-test.mjs
       - run: docker network create highgroup
       - run: docker build -t corefactory:test .
       - name: Start and wait until healthy
         env:
           COREFACTORY_IMAGE: corefactory:test
+          COREFACTORY_WORLD_KEY: only-for-this-check
         run: docker compose -f deploy/docker-compose.yml up -d --pull never --wait --wait-timeout 90
       - name: Fetch what the browser needs
         run: |
@@ -28,5 +33,18 @@ jobs:
           get /manifest.webmanifest | tee /dev/stderr | grep -q 'manifest+json'
           get "/$(ls music/*.* | grep -v CREDITS | head -1)" | tee /dev/stderr | grep -q '^200'
           ! get /deploy/update.sh
+      - name: Save the shared world and keep it when the container is created again
+        env:
+          COREFACTORY_IMAGE: corefactory:test
+          COREFACTORY_WORLD_KEY: only-for-this-check
+        run: |
+          api() { docker run --rm --network highgroup curlimages/curl:latest -fsS "$@"; }
+          api -X PUT -H 'x-world-key: only-for-this-check' -d '{"rev":0,"save":"{\"v\":1,\"flags\":{},\"found\":[],\"pos\":[0,0,0],\"factory\":{\"list\":[]}}"}' http://corefactory:8080/api/world
+          docker compose -f deploy/docker-compose.yml up -d --pull never --force-recreate --wait --wait-timeout 90
+          api 'http://corefactory:8080/api/world?info' | tee /dev/stderr | grep -q '"rev":1'
+      - name: Start without a place for the world, as with an older compose file
+        run: |
+          docker run -d --name plain --read-only --network highgroup corefactory:test
+          sleep 3; docker exec plain wget -qO- http://127.0.0.1:8080/healthz
       - run: sh -n deploy/update.sh
       - run: docker run --rm -v "$PWD/deploy/corefactory.caddy:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

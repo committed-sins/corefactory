@@ -28,6 +28,7 @@ Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Ste
 | `src/input.js`, `src/audio.js` | Eingabe, erzeugte Geräusche |
 | `src/controls.js` | Tastenbelegung und Handyknöpfe. Aktionen heißen nach ihrer Standardtaste (`KeyE`), in Spieltexten steht dafür `{KeyE}` |
 | `src/backup.js` | Sicherungen des Spielstands: Kopiertext und, als Artefakt, die Datenbank (`saves/<Gerät>_<Spiel>_<Tag>`) |
+| `src/shared.js`, `tools/server.mjs` | Gemeinsame Welt: lokaler Platz `corefactory-world-v1`, Abgleich über `/api/world`, Server mit Passwort und älteren Ständen |
 | `src/annex.js` | Erweiterungen des Gebäudes: Modelle, Bauplätze, Drohnen. Kosten und Texte stehen in `EXTENSIONS` (`src/data.js`), die Wirkung in `src/factory.js` über `ext` |
 | Restaurierung | Arbeiten und Kosten in `REPAIRS` (`src/data.js`), Ablauf in `repairs()` (`src/main.js`), Aussehen in `World.setRepair()` und über die `mend`-Werte in `src/materials.js` |
 | `src/music.js`, `music/` | Musikauswahl nach Tageszeit und Handlung, freie Aufnahmen (CC0) mit [Quellen](music/CREDITS.md) |
@@ -56,6 +57,8 @@ Das Ergebnis nennt die Spielzeit je Forschung oder die Stelle, an der es hängt.
 
 Ein GitHub-Release `vX.Y.Z` baut das Container-Image, der Server holt es sich selbst. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md). Neue Dateien oder Ordner, die der Browser braucht, müssen auch ins `Dockerfile`.
 
+`node tools/server-test.mjs` prüft den Server mit der gemeinsamen Welt. Ausprobieren: `COREFACTORY_WORLD_KEY=nur-lokal node tools/server.mjs`, dann http://localhost:8080. Mit `tools/serve.py` gibt es keine gemeinsame Welt.
+
 ## Spielstände übernehmen
 
 Der Spielstand liegt im Browser unter `corefactory-save-v1`. Auf eine andere Adresse kommt er so:
@@ -68,5 +71,5 @@ Spielstände gehören nicht in dieses Repository.
 ## Noch offen
 
 - Auf einem echten Handy ist das Spiel ungetestet, bisher nur mit simulierten Berührungen.
-- Die Sicherung in der Datenbank gibt es nur als Artefakt. Auf einem eigenen Server bleibt der Kopiertext, bis dort ein Speicher dafür da ist.
-- Mehrspieler gibt es nicht.
+- Auf dem Server wird nur die gemeinsame Welt gesichert. Das eigene Spiel liegt dort weiter nur im Browser, dafür gibt es den Kopiertext.
+- Mehrspieler gibt es nicht. Spielen zwei gleichzeitig in der gemeinsamen Welt, behält der Server den Stand, der zuerst gespeichert wurde, und der andere spielt auf einer Kopie weiter.

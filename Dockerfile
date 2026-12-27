@@ -1,18 +1,25 @@
-# CoreFactory: static files behind an unprivileged nginx, no server logic.
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# CoreFactory: static files and the shared world, no dependencies.
+FROM node:24-alpine
 
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-# only what the browser needs
-COPY index.html manifest.webmanifest LICENSE /usr/share/nginx/html/
-COPY src /usr/share/nginx/html/src
-COPY vendor /usr/share/nginx/html/vendor
-COPY music /usr/share/nginx/html/music
+ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0 COREFACTORY_DATA=/data
+WORKDIR /app
+
+# only what the browser and the server need
+COPY index.html manifest.webmanifest LICENSE ./
+COPY src ./src
+COPY vendor ./vendor
+COPY music ./music
+COPY tools/server.mjs ./tools/
+# a new volume takes over this owner
+RUN mkdir /data && chown node:node /data
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="corefactory" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/highgroup-at/corefactory"
 
+USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -qO /dev/null http://127.0.0.1:8080/healthz || exit 1
+CMD ["node", "--max-old-space-size=128", "tools/server.mjs"]
