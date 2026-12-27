@@ -186,12 +186,16 @@ class Game {
       const leg = ax => { const n = ax ? di : dj, dir = ax ? (n > 0 ? 1 : 3) : (n > 0 ? 0 : 2); for (let k = 0; k < Math.abs(n) && out.length < 60; k++) { out.push({ i: x, j: z, dir }); x += DX[dir]; z += DZ[dir]; } };
       leg(first); leg(!first); out.push({ i: x, j: z, dir: out.length ? out[out.length - 1].dir : this.dir });
       const end = out[out.length - 1], back = (end.dir + 2) % 4; // turn the last belt towards a core or machine right next to it
-      const takes = d => { const a = end.i + DX[d], b = end.j + DZ[d], e = f.at(a, b); return f.core.has(key(a, b)) || (e && !(!SINK.has(e.type) && e.dir === (d + 2) % 4 && e.type !== 'cross')); };
+      const takes = d => { const a = end.i + DX[d], b = end.j + DZ[d], e = f.at(a, b); return f.core.has(key(a, b)) || (e && !(e.type === 'splitter' ? e.dir !== d : !SINK.has(e.type) && e.dir === (d + 2) % 4 && e.type !== 'cross')); };
       if (out.length > 1 && !takes(end.dir)) { const d = [0, 1, 2, 3].find(q => q !== back && takes(q) && f.at(end.i + DX[q], end.j + DZ[q])?.type !== 'belt'); if (d !== undefined) end.dir = d; }
-    } else out.push({ i: c.i, j: c.j, dir: this.dir });
+    } else {
+      let dir = this.dir; // a splitter lines up with the belt it sits on or the one that leads to it
+      if (this.build === 'splitter') { const on = f.at(c.i, c.j), by = [0, 1, 2, 3].map(d => f.at(c.i - DX[d], c.j - DZ[d])).find((b, d) => b?.type === 'belt' && b.dir === d); if (on?.type === 'belt') dir = on.dir; else if (by) dir = by.dir; }
+      out.push({ i: c.i, j: c.j, dir });
+    }
     const pi = toCell(this.player.pos.x), pj = toCell(this.player.pos.z);
     for (const q of out) { q.why = f.problem(this.build, q.i, q.j) || (this.build !== 'belt' && this.build !== 'splitter' && q.i === pi && q.j === pj ? 'Du stehst im Weg' : null); q.ok = !q.why; }
-    const fresh = out.filter(q => !f.at(q.i, q.j)).length; if (!f.canPay(BUILDINGS[this.build].cost, fresh)) for (const q of out) { q.ok = false; q.why ||= 'Zu wenig Material'; }
+    const fresh = out.filter(q => f.at(q.i, q.j)?.type !== this.build).length; if (!f.canPay(BUILDINGS[this.build].cost, fresh)) for (const q of out) { q.ok = false; q.why ||= 'Zu wenig Material'; }
     return out;
   }
   primary(down) {
@@ -206,9 +210,11 @@ class Game {
   }
   commit(cells) {
     const bad = cells.find(c => !c.ok), f = this.factory; if (bad) { this.hud.toast(bad.why, true); this.audio.play('no'); return; }
-    f.pay(BUILDINGS[this.build].cost, cells.filter(c => !f.at(c.i, c.j)).length);
+    f.pay(BUILDINGS[this.build].cost, cells.filter(c => f.at(c.i, c.j)?.type !== this.build).length);
     for (const c of cells) { f.place(this.build, c.i, c.j, c.dir); if (cells.length < 6) for (let k = 0; k < 5; k++) this.particles.emit(2, toWorld(c.i) + Math.random() * 1.6 - 0.8, 0.2, toWorld(c.j) + Math.random() * 1.6 - 0.8, this.bright); }
     this.audio.play('build'); this.player.act = 1; this.hud.bar();
+    const wrong = (b, e) => b?.type === 'belt' && e?.type === 'splitter' && b.i + DX[b.dir] === e.i && b.j + DZ[b.dir] === e.j && b.dir !== e.dir;
+    if (cells.some(c => { const e = f.at(c.i, c.j); return e && [0, 1, 2, 3].some(d => { const n = f.at(c.i + DX[d], c.j + DZ[d]); return wrong(e, n) || wrong(n, e); }); })) this.hud.toast('Der Verteiler nimmt nur auf der blauen Seite etwas an.', true);
     const feeds = (b, e) => b?.type === 'belt' && e && INTAKE.has(e.type) && b.i + DX[b.dir] === e.i && b.j + DZ[b.dir] === e.j && b.dir === (e.dir + 2) % 4; // belt runs into an output chute
     for (const c of cells) { const e = f.at(c.i, c.j); if (e && (feeds(e, f.at(c.i + DX[c.dir], c.j + DZ[c.dir])) || feeds(f.at(c.i + DX[c.dir], c.j + DZ[c.dir]), e))) this.hud.toast('Hier ist der Auslass. Führ das Band zu einer blauen Öffnung.', true); }
     if (this.build === 'mast' && !f.at(cells[0].i, cells[0].j).linked) this.hud.toast('Dieser Mast ist zu weit weg vom Stromnetz (höchstens 20 m)', true);

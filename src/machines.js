@@ -87,9 +87,10 @@ function models() {
   const mast = new Geo().box(0.7, 0.2, 0.7, 0, 0.1, 0, 0x8b8578).cyl(0.07, 0.12, 4.8, 0, 2.4, 0, 0x5c4a36, 10).box(1.5, 0.1, 0.1, 0, 4.5, 0, 0x5c4a36).box(0.1, 0.1, 1.5, 0, 4.5, 0, 0x5c4a36); for (const [a, b] of [[-0.65, 0], [0.65, 0], [0, -0.65], [0, 0.65]]) mast.cyl(0.06, 0.08, 0.2, a, 4.65, b, 0x7d3b22, 8);
   m.mast = { body: mast, parts: [] };
 
-  const split = new Geo().box(1.9, 0.3, 1.9, 0, 0.15, 0, DARK).box(1.4, 0.26, 1.4, 0, 0.45, 0, YEL).box(0.9, 0.06, 0.9, 0, 0.6, 0, DARK);
-  for (const a of [0, Math.PI / 2, -Math.PI / 2]) split.box(0.5, 0.05, 0.22, Math.sin(a) * 0.82, 0.33, Math.cos(a) * 0.82, CREAM, 0, a);
-  m.splitter = { body: split, parts: [{ geo: new Geo().box(0.65, 0.05, 0.12, 0, 0, 0, CREAM).box(0.12, 0.05, 0.65, 0, 0, 0, CREAM), anim: (e, t, o) => { o.position.y = 0.65; o.rotation.y = e.next * Math.PI / 4; } }] };
+  // splitter: one blue entry at the back, three orange exits, a turning switch plate shows the next direction
+  const split = new Geo().box(1.8, 0.2, 1.8, 0, 0.1, 0, DARK).box(1.15, 0.36, 1.15, 0, 0.36, 0, 0x5d6663).box(1.24, 0.07, 1.24, 0, 0.56, 0, DARK);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, s = Math.sin(a), c = Math.cos(a), col = k === 2 ? INLET : YEL, at = (w, h, d, t, y, r, q) => split.box(w, h, d, s * r + c * t, y, c * r - s * t, q, 0, a); at(1.05, 0.05, 0.4, 0, 0.33, 0.78, 0x1c1e1f); at(0.12, 0.34, 0.44, -0.62, 0.37, 0.76, col); at(0.12, 0.34, 0.44, 0.62, 0.37, 0.76, col); at(1.36, 0.08, 0.16, 0, 0.58, 0.66, col); split.bolts([[s * 0.66 + c * 0.6, 0.63, c * 0.66 - s * 0.6], [s * 0.66 - c * 0.6, 0.63, c * 0.66 + s * 0.6]]); }
+  m.splitter = { body: split, parts: [{ geo: new Geo().cyl(0.36, 0.38, 0.06, 0, 0, 0, STEEL, 20).box(0.1, 0.05, 0.4, 0, 0.05, 0.02, CREAM).box(0.09, 0.05, 0.22, 0.07, 0.05, 0.16, CREAM, 0, -0.75).box(0.09, 0.05, 0.22, -0.07, 0.05, 0.16, CREAM, 0, 0.75), anim: (e, t, o) => { const to = [0, 1, -1][e.next] * Math.PI / 2; e.turn = (e.turn ?? to) + (to - (e.turn ?? to)) * 0.25; o.position.y = 0.63; o.rotation.y = e.turn; } }] };
 
   const cross = new Geo().box(1.9, 0.3, 1.9, 0, 0.15, 0, DARK).box(0.9, 0.3, 1.5, 0, 0.44, 0, TEAL).box(1.5, 0.3, 0.9, 0, 0.44, 0, TEAL).box(0.7, 0.05, 0.14, 0, 0.61, 0, CREAM).box(0.14, 0.05, 0.7, 0, 0.61, 0, CREAM);
   m.cross = { body: cross, parts: [] };
@@ -200,6 +201,10 @@ export class MachineView {
     this.reach = new THREE.Mesh(new THREE.RingGeometry(11.85, 12, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.6, depthWrite: false })); this.reach.visible = false; this.scene.add(this.reach);
     this.mark = new THREE.Mesh(new THREE.BoxGeometry(1.98, 1, 1.98), new THREE.MeshBasicMaterial({ color: 0xff4020, transparent: true, opacity: 0.3, depthWrite: false })); this.mark.visible = false; this.scene.add(this.mark);
   }
+  splitPorts(i, j, dir) { // blue in at the back, yellow out on the other three sides
+    const o = this.o; o.scale.setScalar(1);
+    for (let n = 0; n < 4; n++) { const d = (dir + n) % 4, back = n === 2; o.position.set(i * 2 + 1 + DX[d] * 1.35, 0.5, j * 2 + 1 + DZ[d] * 1.35); o.rotation.set(0, (back ? d + 2 : d) * Math.PI / 2, 0); o.updateMatrix(); (back ? this.inArrows : this.arrows).push(o.matrix); }
+  }
   ports(i, j, dir, out, all = false) { // blue arrows into the three intakes, optionally the yellow one out of the chute
     const o = this.o; o.scale.setScalar(1);
     for (let n = out || all ? 0 : 1; n < 4; n++) { const d = (dir + n) % 4; o.position.set(i * 2 + 1 + DX[d] * 1.35, 0.5, j * 2 + 1 + DZ[d] * 1.35); o.rotation.set(0, (n || all ? d + 2 : d) * Math.PI / 2, 0); o.updateMatrix(); (n || all ? this.inArrows : this.arrows).push(o.matrix); }
@@ -216,10 +221,10 @@ export class MachineView {
       const o = this.o;
       for (const c of cells) {
         o.position.set(c.i * 2 + 1, 0.02, c.j * 2 + 1); o.rotation.set(0, c.dir * Math.PI / 2, 0); o.scale.setScalar(1.01); o.updateMatrix(); this.ghost.push(o.matrix);
-        if (INTAKE.has(type) || SINK.has(type)) this.ports(c.i, c.j, c.dir, false, SINK.has(type));
-        if (type !== 'cross' && type !== 'mast' && type !== 'solar' && !SINK.has(type)) { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
+        if (type === 'splitter') this.splitPorts(c.i, c.j, c.dir); else if (INTAKE.has(type) || SINK.has(type)) this.ports(c.i, c.j, c.dir, false, SINK.has(type));
+        if (type !== 'cross' && type !== 'splitter' && type !== 'mast' && type !== 'solar' && !SINK.has(type)) { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
       }
-      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if ((INTAKE.has(e.type) || SINK.has(e.type)) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true, SINK.has(e.type));
+      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if (e.type === 'splitter' && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.splitPorts(e.i, e.j, e.dir); else if ((INTAKE.has(e.type) || SINK.has(e.type)) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true, SINK.has(e.type));
       o.scale.setScalar(1);
       this.gridMesh.position.set(l.i * 2, 0.045, l.j * 2); this.reach.position.set(l.i * 2 + 1, 0.06, l.j * 2 + 1);
     }

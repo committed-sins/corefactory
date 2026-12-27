@@ -45,7 +45,7 @@ export const BUILDINGS = {
   furnace: { name: 'Schmelzofen', cost: { iron_ingot: 10 }, power: 6, h: 2.1, desc: 'Schmilzt Erz zu Barren. Erz kommt durch eine der drei blauen Öffnungen hinein, Barren kommen am orangen Auslass heraus.' },
   exporter: { name: 'Exporter', cost: { iron_ingot: 10 }, power: 2, h: 2.9, desc: 'Schickt alles, was ankommt, per Rohrpost in dein Lager. Nimmt Bänder von allen vier Seiten an und braucht nur Strom.' },
   press: { name: 'Presse', cost: { iron_ingot: 15 }, power: 8, h: 2.4, tech: 'press', desc: 'Eisenbarren werden zu Platten, Kupferbarren zu Draht.' },
-  splitter: { name: 'Verteiler', cost: { plate: 4 }, h: 0.6, tech: 'splitter', desc: 'Teilt ein Band gleichmäßig auf bis zu drei Richtungen auf.' },
+  splitter: { name: 'Verteiler', cost: { iron_ingot: 5 }, h: 0.6, desc: 'Teilt ein Band gleichmäßig auf bis zu drei Richtungen auf. Setz ihn einfach auf ein Band: blau geht es hinein, orange heraus.' },
   cross: { name: 'Kreuzung', cost: { plate: 4 }, h: 0.6, tech: 'splitter', desc: 'Zwei Bänder kreuzen sich, ohne dass sich etwas vermischt.' },
   mast: { name: 'Strommast', cost: { plate: 4 }, h: 5, tech: 'outdoor', desc: 'Bringt Strom nach draußen. Versorgt 12 m rundherum, höchstens 20 m bis zum nächsten Mast.' },
   assembler: { name: 'Montageroboter', cost: { iron_ingot: 10, plate: 15, wire: 10 }, power: 12, h: 2.2, tech: 'assembler', desc: 'Baut Teile aus mehreren Zutaten. Schau ihn an und öffne ihn, um das Rezept zu wählen.' },
@@ -56,12 +56,12 @@ export const BUILDINGS = {
 };
 export const INTAKE = new Set(['furnace', 'press', 'assembler', 'blast']); // take items on every side except the output chute
 export const SINK = new Set(['generator', 'exporter']); // take items on all four sides, no output
-export const BUILD_ORDER = ['belt', 'drill', 'furnace', 'exporter', 'press', 'splitter', 'cross', 'mast', 'assembler', 'dispenser', 'generator', 'blast', 'solar'];
+export const BUILD_ORDER = ['belt', 'drill', 'furnace', 'exporter', 'splitter', 'press', 'cross', 'mast', 'assembler', 'dispenser', 'generator', 'blast', 'solar'];
 
 // x/y: position in the research tree (columns/rows).
 export const TECHS = {
   press: { name: 'Metallpresse', x: 0, y: 1, time: 6, cost: { iron_ingot: 20 }, desc: 'Schaltet die Presse frei: Platten aus Eisen, Draht aus Kupfer.' },
-  splitter: { name: 'Bandtechnik', x: 1, y: 0, time: 6, req: ['press'], cost: { plate: 15 }, desc: 'Verteiler teilen ein Band auf, Kreuzungen führen zwei Bänder übereinander.' },
+  splitter: { name: 'Bandtechnik', x: 1, y: 0, time: 6, req: ['press'], cost: { plate: 15 }, desc: 'Kreuzungen führen zwei Bänder übereinander, ohne dass sich etwas vermischt.' },
   outdoor: { name: 'Außenbetrieb', x: 1, y: 1, time: 8, req: ['press'], cost: { iron_ingot: 20, plate: 20 }, desc: 'Strommasten und ein Bohrkopf für Kupfer. Die Ader liegt westlich der Halle.' },
   battery: { name: 'Großakku', x: 2, y: 2, time: 8, req: ['outdoor'], cost: { plate: 10, wire: 20 }, desc: 'Dein Akku hält doppelt so lange.' },
   assembler: { name: 'Montagetechnik', x: 2, y: 1, time: 10, req: ['outdoor'], cost: { plate: 30, wire: 40 }, desc: 'Montageroboter für Zahnräder und Schaltkreise, dazu die Kernausgabe.' },
