@@ -1,7 +1,7 @@
 // First-person robot: movement, collisions, battery and the visible arm.
 import * as THREE from 'three';
 import { Geo, clamp, lerp } from './gfx.js';
-import { height, insideHall } from './world.js';
+import { height, insideHall, SPOTS } from './world.js';
 import { DX, DZ, toCell } from './factory.js';
 
 const R = 0.34, TALL = 1.75, EYE = 1.58, STEP = 0.5;
@@ -11,7 +11,7 @@ export class Player {
     this.g = game; this.pos = new THREE.Vector3(-19, 0, -11.6); this.vel = new THREE.Vector3(); this.yaw = Math.PI; this.pitch = 0;
     this.ground = true; this.battery = 14; this.bob = 0; this.eye = EYE; this.step = 0; this.jet = false; this.sway = 0; this.act = 0; this.stepY = 0;
   }
-  get max() { return this.g.factory.tech.has('battery') ? 200 : 100; }
+  get max() { const t = this.g.factory.tech; return t.has('battery2') ? 400 : t.has('battery') ? 200 : 100; }
 
   blockedAt(x, z, y, tall = TALL) {
     for (const c of this.g.world.near(x, z)) if (x + R > c.x0 && x - R < c.x1 && z + R > c.z0 && z - R < c.z1 && c.y1 > y + STEP && c.y0 < y + tall) return c;
@@ -25,7 +25,7 @@ export class Player {
 
   update(dt, inp) {
     const g = this.g, low = this.battery < 5 && !g.factory.gridOn, sprint = inp.sprint && !low && inp.my > 0.1;
-    const sp = (sprint ? 7.4 : 4.3) * (g.flags.charged ? 1 : 0.72);
+    const sp = (sprint ? 7.4 : 4.3) * (g.flags.charged ? 1 : 0.72) * (g.factory.tech.has('legs') ? 1.25 : 1);
     const len = Math.max(1, Math.hypot(inp.mx, inp.my)), mx = inp.mx / len, my = inp.my / len, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const wx = (-s * my + c * mx) * sp, wz = (-c * my - s * mx) * sp, k = 1 - Math.exp(-dt * (this.ground ? 11 : 3));
     this.vel.x += (wx - this.vel.x) * k; this.vel.z += (wz - this.vel.z) * k;
@@ -71,12 +71,20 @@ export class Player {
     }
     this.sway = lerp(this.sway, inp.mx, Math.min(1, dt * 6));
 
-    // battery: the powered hall and masts recharge slowly, the wild drains
-    const pow = g.factory.gridOn && g.factory.covered(this.pos.x, this.pos.z);
-    if (pow && g.flags.charged) this.battery += dt * 2.2; else this.battery -= dt * (0.028 + v * 0.022 * (sprint ? 1.5 : 1)) * (g.flags.charged ? 1.3 : 1);
+    // battery: moving and working drain it, the dock and connected masts recharge it. A full one lasts about ten minutes of walking.
+    const rate = this.charging = g.flags.charged ? this.charger() : 0, was = this.battery;
+    if (rate) this.battery += dt * rate; else if (g.flags.charged) this.battery -= dt * (0.03 + v * 0.03 * (sprint ? 1.6 : 1) + (this.mining ? 0.25 : 0)); else this.battery -= dt * (0.028 + v * 0.022 * (sprint ? 1.5 : 1));
+    if (!rate && g.factory.tech.has('skin') && !g.inside) this.battery += dt * 0.6 * g.factory.daylight;
     this.battery = clamp(this.battery, 0, this.max);
+    if (g.flags.charged && was > this.max * 0.2 && this.battery <= this.max * 0.2) { g.hud.toast('Akku bei 20 %. Lade an der Ladestation oder direkt neben einem Strommast.', true); g.audio.play('no'); }
   }
 
+  charger() { // charge per second at the spot where the robot stands
+    const f = this.g.factory, p = this.pos; if (!f.gridOn) return 0;
+    if (Math.hypot(p.x - SPOTS.dock.x, p.z - SPOTS.dock.z) < 2.4) return 12;
+    if (f.ext.has('gate') && Math.abs(p.x) < 6 && Math.abs(p.z - 14) < 1.8) return 12;
+    return f.list.some(e => e.type === 'mast' && e.linked && Math.hypot(p.x - e.x, p.z - e.z) < 2.6) ? 6 : 0;
+  }
   camera(cam) {
     const m = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4) * (this.ground ? 1 : 0);
     cam.position.set(this.pos.x, this.pos.y + EYE + this.stepY + Math.abs(Math.sin(this.bob)) * 0.05 * m, this.pos.z);
@@ -88,15 +96,15 @@ export class Player {
 export class Arm {
   constructor(mats) {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(52, 1, 0.01, 10);
-    const y = 0xd0601f, d = 0x2b3133, s = 0x8c938f, g = new Geo();
+    const y = 0xbb521c, d = 0x2b3133, s = 0x8c938f, g = new Geo();
     g.cyl(0.055, 0.075, 0.42, 0, 0, 0.12, y, 16, Math.PI / 2).cyl(0.045, 0.045, 0.12, 0, 0, -0.14, d, 14, Math.PI / 2).cyl(0.062, 0.062, 0.03, 0, 0, -0.1, s, 14, Math.PI / 2);
     g.box(0.115, 0.05, 0.13, 0, 0.005, -0.25, y).cyl(0.012, 0.012, 0.4, 0.06, 0.035, 0.1, 0xb4632c, 8, Math.PI / 2).cyl(0.012, 0.012, 0.4, -0.06, 0.03, 0.1, d, 8, Math.PI / 2);
     for (let k = 0; k < 3; k++) g.box(0.026, 0.028, 0.08, -0.04 + k * 0.04, 0.012, -0.345, s).box(0.025, 0.065, 0.028, -0.04 + k * 0.04, -0.018, -0.392, d);
     g.box(0.03, 0.032, 0.08, -0.075, -0.012, -0.275, s, 0, 0.5);
     g.cyl(0.03, 0.036, 0.22, 0.01, -0.052, -0.36, d, 14, Math.PI / 2).cyl(0.04, 0.04, 0.03, 0.01, -0.052, -0.46, s, 14, Math.PI / 2);
-    this.m = new THREE.Group(); this.m.add(g.mesh(mats.painted, false));
+    this.m = new THREE.Group(); this.m.add(g.mesh(mats.arm, false));
     this.tip = new THREE.MeshBasicMaterial({ color: 0x4fffb8 }); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 14), this.tip); t.rotation.x = Math.PI / 2; t.position.set(0.01, -0.052, -0.482); this.m.add(t);
-    this.bit = new Geo().cyl(0.005, 0.026, 0.24, 0, 0, -0.12, 0xb9bfbc, 6, -Math.PI / 2).box(0.056, 0.012, 0.016, 0, 0, -0.05, d, 0, 0, 0.4).box(0.046, 0.012, 0.016, 0, 0, -0.09, d, 0, 0, 1.4).box(0.036, 0.012, 0.016, 0, 0, -0.13, d, 0, 0, 2.4).mesh(mats.painted, false); this.bit.position.set(0.005, -0.03, -0.54); this.m.add(this.bit);
+    this.bit = new Geo().cyl(0.005, 0.026, 0.24, 0, 0, -0.12, 0xb9bfbc, 6, -Math.PI / 2).box(0.056, 0.012, 0.016, 0, 0, -0.05, d, 0, 0, 0.4).box(0.046, 0.012, 0.016, 0, 0, -0.09, d, 0, 0, 1.4).box(0.036, 0.012, 0.016, 0, 0, -0.13, d, 0, 0, 2.4).mesh(mats.arm, false); this.bit.position.set(0.005, -0.03, -0.54); this.m.add(this.bit);
     this.scene.add(this.m); this.hemi = new THREE.HemisphereLight(0xffffff, 0x443322, 1); this.key = new THREE.DirectionalLight(0xffffff, 1); this.key.position.set(-1, 2, 1.5); this.scene.add(this.hemi, this.key); this.kick = 0; this.up = 0; this.work = 0;
   }
   update(p, dt, light, color, visible, env) {
