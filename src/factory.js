@@ -42,7 +42,7 @@ export class Factory {
     if (Math.abs(i + 0.5) > FLAT.i || Math.abs(j + 0.5) > FLAT.j) return 'Der Boden ist hier zu uneben';
     const k = key(i, j), old = this.grid.get(k);
     if (this.blocked.has(k) || this.core.has(k)) return 'Hier steht schon etwas';
-    if (old && !(type === 'belt' && old.type === 'belt')) return 'Hier steht schon etwas';
+    if (old && !(old.type === 'belt' && (type === 'belt' || type === 'splitter'))) return 'Hier steht schon etwas';
     if (type === 'drill') {
       const o = this.ore.get(k);
       if (!o) return 'Bohrer brauchen eine Erzader';
@@ -52,7 +52,8 @@ export class Factory {
     return null;
   }
   place(type, i, j, dir, extra = {}) {
-    const k = key(i, j), old = this.grid.get(k);
+    const k = key(i, j); let old = this.grid.get(k);
+    if (old && old.type !== type) { this.remove(old); old = null; } // a splitter replaces the belt below it
     if (old) { old.dir = dir; this.changed(); return old; } // re-aim an existing belt
     const e = { id: this.nextId++, type, i, j, dir, x: toWorld(i), z: toWorld(j), status: 'idle', active: 0, spin: Math.random() * 6, t: 0, cd: 0 };
     if (type === 'belt') { e.items = []; e.curve = -1; } else { e.in = {}; e.out = {}; }
