@@ -26,6 +26,7 @@ Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Ste
 | `src/main.js` | Spielablauf, Bauen, Benutzen, Zwischensequenzen, Licht und Tageszeit |
 | `src/hud.js`, `src/style.css`, `index.html` | Anzeige und Menüs |
 | `src/input.js`, `src/audio.js` | Eingabe, erzeugte Geräusche |
+| `src/controls.js` | Tastenbelegung und Handyknöpfe. Aktionen heißen nach ihrer Standardtaste (`KeyE`), in Spieltexten steht dafür `{KeyE}` |
 | `src/annex.js` | Erweiterungen des Gebäudes: Modelle, Bauplätze, Drohnen. Kosten und Texte stehen in `EXTENSIONS` (`src/data.js`), die Wirkung in `src/factory.js` über `ext` |
 | Restaurierung | Arbeiten und Kosten in `REPAIRS` (`src/data.js`), Ablauf in `repairs()` (`src/main.js`), Aussehen in `World.setRepair()` und über die `mend`-Werte in `src/materials.js` |
 | `src/music.js`, `music/` | Musikauswahl nach Tageszeit und Handlung, freie Aufnahmen (CC0) mit [Quellen](music/CREDITS.md) |

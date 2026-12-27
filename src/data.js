@@ -88,7 +88,7 @@ export const TECHS = {
   assembler: { name: 'Montagetechnik', x: 2, y: 1, time: 10, req: ['outdoor'], cost: { plate: 30, wire: 40 }, desc: 'Montageroboter für Zahnräder und Schaltkreise, dazu die Kernausgabe.' },
   fastbelt: { name: 'Schnelle Bänder', x: 3, y: 0, time: 10, req: ['assembler'], cost: { gear: 25 }, desc: 'Alle Förderbänder laufen fast doppelt so schnell.' },
   coal: { name: 'Kohleförderung', x: 3, y: 1, time: 10, req: ['assembler'], cost: { gear: 20, circuit: 10 }, desc: 'Bohrkopf für Kohle und das Kohlekraftwerk. Die Ader liegt im Südwesten.' },
-  jets: { name: 'Sprungdüsen', x: 4, y: 2, time: 10, req: ['battery', 'assembler'], cost: { gear: 15, circuit: 15 }, desc: 'Leertaste in der Luft halten: Du schwebst nach oben. Kostet Akku.' },
+  jets: { name: 'Sprungdüsen', x: 4, y: 2, time: 10, req: ['battery', 'assembler'], cost: { gear: 15, circuit: 15 }, desc: '„{Space}“ in der Luft halten: Du schwebst nach oben. Kostet Akku.' },
   steel: { name: 'Stahlkocherei', x: 4, y: 1, time: 12, req: ['coal'], cost: { coal: 20, gear: 20, circuit: 20 }, desc: 'Der Hochofen macht aus Eisen und Kohle Stahl.' },
   solar: { name: 'Sonnenstrom', x: 6, y: 5, time: 12, req: ['steel'], cost: { steel: 10, circuit: 20 }, desc: 'Solarfelder für sauberen Strom.' },
   drill2: { name: 'Stahlbohrköpfe', x: 6, y: 4, time: 12, req: ['steel'], cost: { steel: 20, gear: 20 }, desc: 'Alle Bohrer arbeiten 60 % schneller.' },
