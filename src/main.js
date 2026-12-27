@@ -25,7 +25,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 class Game {
   constructor() {
     const url = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
-    this.prefs = { vol: 0.7, music: 1, q: coarse ? 0 : 1, ...CONTROL_PREFS(), ...read(PREFS) };
+    this.prefs = { vol: 0.7, music: 1, rain: 1, q: coarse ? 0 : 1, ...CONTROL_PREFS(), ...read(PREFS) };
     if (url.has('q')) this.prefs.q = clamp(+url.get('q') || 0, 0, 2);
     const q = this.quality = +this.prefs.q;
     this.canvas = document.getElementById('view');
@@ -117,7 +117,7 @@ class Game {
   }
 
   // ---------- settings, size, saving ----------
-  applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.setMusic(+this.prefs.music); this.input.sens = +this.prefs.sens; this.input.opt = this.prefs; this.input.binds.load(this.prefs); applyTouch(this.prefs); }
+  applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.setMusic(+this.prefs.music); this.audio.setRain(+this.prefs.rain); this.input.sens = +this.prefs.sens; this.input.opt = this.prefs; this.input.binds.load(this.prefs); applyTouch(this.prefs); }
   setting(k, v) { this.prefs[k] = +v; write(PREFS, this.prefs); this.applyPrefs(); }
   capture(action) { // waits for the next key and gives it to the action
     this.input.capture = (code, key) => {
