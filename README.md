@@ -4,6 +4,7 @@
 
 **A factory-building game with a story.** Build machines, connect them into production lines and keep your factory growing. Easy to get into, without the complexity of the big factory games.
 
+![The factory hall in the morning](screenshots/halle-morgen.jpg)
 ![The factory hall at night](screenshots/halle-nacht.jpg)
 ![The yard at dusk](screenshots/hof-abend.jpg)
 ![Mining iron ore by hand next to a drill](screenshots/erzabbau.jpg)

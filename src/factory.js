@@ -1,5 +1,5 @@
 // Factory simulation. Knows nothing about rendering, so it can be fast-forwarded.
-import { BUILDINGS, RECIPES, TECHS, DEPOSITS, ORE_TECH, GRID_POWER, CORE_POWER, RESERVE, CELL } from './data.js';
+import { BUILDINGS, RECIPES, TECHS, DEPOSITS, ORE_TECH, GRID_POWER, CORE_POWER, RESERVE, CELL, SINK } from './data.js';
 
 export const DX = [0, 1, 0, -1], DZ = [1, 0, -1, 0]; // dir 0 = +z (south), 1 = +x, 2 = -z, 3 = -x
 export const key = (i, j) => (i + 512) * 1024 + (j + 512);
@@ -88,7 +88,7 @@ export class Factory {
       for (let k = 0; k < 4; k++) {
         if (k === e.dir) continue;
         const n = this.at(e.i + DX[k], e.j + DZ[k]);
-        if (n && (n.type === 'cross' ? true : n.type === 'splitter' ? n.dir !== k : n.type !== 'mast' && n.type !== 'solar' && n.type !== 'generator' && n.dir === (k + 2) % 4)) feeds.push(k);
+        if (n && (n.type === 'cross' ? true : n.type === 'splitter' ? n.dir !== k : n.type !== 'mast' && n.type !== 'solar' && !SINK.has(n.type) && n.dir === (k + 2) % 4)) feeds.push(k);
       }
       e.curve = feeds.length === 1 && feeds[0] !== (e.dir + 2) % 4 ? feeds[0] : -1;
     }
@@ -135,6 +135,10 @@ export class Factory {
       return true;
     }
     if (e.type === 'cross') { const out = (from + 2) % 4; if (e.lane[out]) return false; e.lane[out] = [type, 0]; return true; }
+    if (e.type === 'exporter') { // pneumatic post: straight into the stock, counts as delivered
+      if (!e.powered || !this.coreOn || this.power.ratio <= 0 || e.cd > 0) return false;
+      this.add(type); this.delivered[type] = (this.delivered[type] || 0) + 1; e.sent = (e.sent || 0) + 1; e.last = type; e.cd = 0.12; e.t = 0.9; this.on('core', type); return true;
+    }
     if (from === e.dir && e.type !== 'generator') return false;
     if (e.type === 'splitter') {
       if (from !== (e.dir + 2) % 4 || sum(e.in) >= 1) return false;
@@ -203,6 +207,8 @@ export class Factory {
       if (e.type === 'mast') { e.status = e.linked ? 'ok' : 'nopower'; continue; }
       if (e.type === 'generator' || e.type === 'solar') { if (!e.powered) { e.active = 0; e.status = 'nopower'; } continue; }
 
+      if (e.type === 'exporter') { e.cd -= dt * this.power.ratio; e.t -= dt; e.active = e.powered && e.t > 0 ? 1 : 0; e.status = !e.powered || !this.gridOn ? 'nopower' : e.active ? 'ok' : 'noinput'; continue; }
+
       // producers: push finished goods out first
       e.cd -= dt;
       if (e.cd <= 0) for (const k in e.out) if (this.push(e, e.dir, k)) { if (--e.out[k] <= 0) delete e.out[k]; e.cd = 0.2; break; }
@@ -247,7 +253,7 @@ export class Factory {
   save() {
     return {
       stock: this.stock, delivered: this.delivered, made: this.made, tech: [...this.tech], research: this.research, gridOn: this.gridOn, coreOn: this.coreOn,
-      list: this.list.map(e => ({ type: e.type, i: e.i, j: e.j, dir: e.dir, recipe: e.recipe, item: e.item, in: e.in, out: e.out, t: e.t, job: e.job, lane: e.lane, items: e.items?.map(q => [q.type, +q.p.toFixed(3)]) })),
+      list: this.list.map(e => ({ type: e.type, i: e.i, j: e.j, dir: e.dir, recipe: e.recipe, item: e.item, sent: e.sent, in: e.in, out: e.out, t: e.t, job: e.job, lane: e.lane, items: e.items?.map(q => [q.type, +q.p.toFixed(3)]) })),
     };
   }
   load(s) {

@@ -88,15 +88,15 @@ export class Player {
 export class Arm {
   constructor(mats) {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(52, 1, 0.01, 10);
-    const y = 0xd0601f, d = 0x2b3133, s = 0x8c938f, g = new Geo();
+    const y = 0xbb521c, d = 0x2b3133, s = 0x8c938f, g = new Geo();
     g.cyl(0.055, 0.075, 0.42, 0, 0, 0.12, y, 16, Math.PI / 2).cyl(0.045, 0.045, 0.12, 0, 0, -0.14, d, 14, Math.PI / 2).cyl(0.062, 0.062, 0.03, 0, 0, -0.1, s, 14, Math.PI / 2);
     g.box(0.115, 0.05, 0.13, 0, 0.005, -0.25, y).cyl(0.012, 0.012, 0.4, 0.06, 0.035, 0.1, 0xb4632c, 8, Math.PI / 2).cyl(0.012, 0.012, 0.4, -0.06, 0.03, 0.1, d, 8, Math.PI / 2);
     for (let k = 0; k < 3; k++) g.box(0.026, 0.028, 0.08, -0.04 + k * 0.04, 0.012, -0.345, s).box(0.025, 0.065, 0.028, -0.04 + k * 0.04, -0.018, -0.392, d);
     g.box(0.03, 0.032, 0.08, -0.075, -0.012, -0.275, s, 0, 0.5);
     g.cyl(0.03, 0.036, 0.22, 0.01, -0.052, -0.36, d, 14, Math.PI / 2).cyl(0.04, 0.04, 0.03, 0.01, -0.052, -0.46, s, 14, Math.PI / 2);
-    this.m = new THREE.Group(); this.m.add(g.mesh(mats.painted, false));
+    this.m = new THREE.Group(); this.m.add(g.mesh(mats.arm, false));
     this.tip = new THREE.MeshBasicMaterial({ color: 0x4fffb8 }); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 14), this.tip); t.rotation.x = Math.PI / 2; t.position.set(0.01, -0.052, -0.482); this.m.add(t);
-    this.bit = new Geo().cyl(0.005, 0.026, 0.24, 0, 0, -0.12, 0xb9bfbc, 6, -Math.PI / 2).box(0.056, 0.012, 0.016, 0, 0, -0.05, d, 0, 0, 0.4).box(0.046, 0.012, 0.016, 0, 0, -0.09, d, 0, 0, 1.4).box(0.036, 0.012, 0.016, 0, 0, -0.13, d, 0, 0, 2.4).mesh(mats.painted, false); this.bit.position.set(0.005, -0.03, -0.54); this.m.add(this.bit);
+    this.bit = new Geo().cyl(0.005, 0.026, 0.24, 0, 0, -0.12, 0xb9bfbc, 6, -Math.PI / 2).box(0.056, 0.012, 0.016, 0, 0, -0.05, d, 0, 0, 0.4).box(0.046, 0.012, 0.016, 0, 0, -0.09, d, 0, 0, 1.4).box(0.036, 0.012, 0.016, 0, 0, -0.13, d, 0, 0, 2.4).mesh(mats.arm, false); this.bit.position.set(0.005, -0.03, -0.54); this.m.add(this.bit);
     this.scene.add(this.m); this.hemi = new THREE.HemisphereLight(0xffffff, 0x443322, 1); this.key = new THREE.DirectionalLight(0xffffff, 1); this.key.position.set(-1, 2, 1.5); this.scene.add(this.hemi, this.key); this.kick = 0; this.up = 0; this.work = 0;
   }
   update(p, dt, light, color, visible, env) {

@@ -1,7 +1,7 @@
 // Game: ties simulation, world, player, story and interface together.
 import * as THREE from 'three';
-import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE } from './data.js';
-import { makeMaterials, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
+import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK } from './data.js';
+import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
 import { World, SPOTS, ROOF_HOLES, insideHall } from './world.js';
 import { MachineView } from './machines.js';
@@ -11,6 +11,8 @@ import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Debris } from './debris.js';
 import { GOALS } from './story.js';
+import { makeMaterials, weather } from './materials.js';
+import { Post } from './post.js';
 
 const SAVE = 'corefactory-save-v1', PREFS = 'corefactory-prefs-v1', DAY = 900; // seconds per day
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -25,11 +27,11 @@ class Game {
     const q = this.quality = +this.prefs.q;
     this.canvas = document.getElementById('view');
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: q > 0, powerPreference: 'high-performance' });
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.autoClear = false; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.autoClear = false; r.shadowMap.enabled = true; r.shadowMap.type = q > 0 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;
     this.scale = 1; this.maxRatio = Math.min(devicePixelRatio || 1, [coarse ? 1.5 : 1, 1.35, 2][q]);
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0x000000, 0.004); this.cam = new THREE.PerspectiveCamera(72, 1, 0.08, 1400);
 
-    this.mats = makeMaterials(); this.factory = new Factory(); this.sky = new Sky(this.scene);
+    Geo.fine = q > 0; this.mats = makeMaterials(q, ROOF_HOLES); this.post = q > 0 ? new Post(r, q, ROOF_HOLES) : null; this.factory = new Factory(); this.sky = new Sky(this.scene);
     this.world = new World(this.scene, this.mats, this.factory, q); this.particles = new Particles(this.scene);
     this.debris = new Debris(this.scene, this.mats.rock); this.view = new MachineView(this.scene, this.mats, this.factory, this.world, this.particles, this.debris, this.cam.position);
     this.rain = makeRain({ hx: 24, hz: 16 }, ROOF_HOLES); this.scene.add(this.rain);
@@ -37,7 +39,7 @@ class Game {
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x5a4a38, 1); this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true;
     const s = this.sun.shadow; s.mapSize.setScalar([1024, 2048, 3072][q]); Object.assign(s.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 260 }); s.bias = -0.0004; s.normalBias = 0.06;
     this.lamp = new THREE.SpotLight(0xffe2b0, 0, 34, 0.62, 0.65, 1.3); this.lampOn = true; this.scene.add(this.hemi, this.sun, this.sun.target, this.lamp, this.lamp.target);
-    this.scene.environment = this.makeEnv();
+    this.buildEnv(); this.updateEnv(1, 0);
 
     this.audio = new Audio(); this.flags = {}; this.player = new Player(this); this.arm = new Arm(this.mats); this.input = new Input(this, this.canvas);
     this.hud = new Hud(this, this.view.makeIcons(r));
@@ -63,18 +65,30 @@ class Game {
   }
   get goal() { return GOALS[this.goalIx]; }
 
-  makeEnv() {
-    const s = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 16), c = [], p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const y = p.getY(k) / 10, a = y < 0 ? 0.12 : lerp(0.75, 0.4, y); c.push(a * 1.02, a, a * 0.96); }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-    for (const [x, y, z] of [[4, 6, 2], [-5, 6, -3], [0, 7, 5]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.6, 4) })); m.position.set(x, y, z); s.add(m); }
-    const pm = new THREE.PMREMGenerator(this.renderer), t = pm.fromScene(s, 0.03).texture; pm.dispose(); return t;
+  // Reflections and ambient light come from a tiny scene: the current sky, and inside the hall its windows, roof and lamps.
+  buildEnv() {
+    const s = this.envScene = new THREE.Scene(), E = this.envParts = {}, basic = (side = THREE.DoubleSide) => new THREE.MeshBasicMaterial({ side });
+    const g = new THREE.SphereGeometry(40, 32, 20); this.envSky = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3); g.setAttribute('color', this.envSky); E.sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }));
+    E.sun = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), basic());
+    E.room = new THREE.Mesh(new THREE.BoxGeometry(24, 11, 16), basic(THREE.BackSide)); E.room.position.y = 3.6; E.floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 16).rotateX(-Math.PI / 2), basic()); E.floor.position.y = -1.8;
+    E.panes = new THREE.Group(); const pane = this.paneMat = basic(); for (const z of [-7.9, 7.9]) for (let x = -10; x <= 10; x += 4) { const m = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 0.05), pane); m.position.set(x, 3.4, z); E.panes.add(m); } for (const x of [-11.9, 11.9]) for (const z of [-5, 0, 5]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.4, 3.8), pane); m.position.set(x, 3.4, z); E.panes.add(m); } for (const z of [-3.5, 3.5]) { const m = new THREE.Mesh(new THREE.BoxGeometry(22, 0.05, 1.8), pane); m.position.set(0, 9, z); E.panes.add(m); }
+    E.lamps = new THREE.Group(); const lm = this.envLamp = basic(); for (const x of [-9, -3, 3, 9]) for (const z of [-4.5, 4.5]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.7), lm); m.position.set(x, 6.4, z); E.lamps.add(m); }
+    s.add(E.sky, E.sun, E.room, E.floor, E.panes, E.lamps); this.pmrem = new THREE.PMREMGenerator(this.renderer); this.envKey = '';
+  }
+  updateEnv(day, dt) {
+    const eye = Math.round((this.eye ?? 0) * 3) / 3, lit = Math.round(this.world.lit * 4) / 4, key = [Math.round(this.hour * 5), eye, lit, Math.round(this.storm * 4)].join(); this.envAge = (this.envAge || 0) + dt;
+    if (key === this.envKey || (this.envAge < 0.25 && this.envRT)) return; this.envKey = key; this.envAge = 0;
+    const E = this.envParts, u = this.sky.u, H = u.horizon.value, Z = u.zenith.value, p = E.sky.geometry.attributes.position, c = this.envSky, G = [0.105, 0.1, 0.065].map(v => v * (0.05 + day));
+    for (let k = 0; k < p.count; k++) { const y = p.getY(k) / 40, t = smooth(0, 0.7, y), b = smooth(-0.06, 0.02, y), q = (h, z, g) => lerp(g, lerp(h, z, t), b) * 1.25; c.setXYZ(k, q(H.r, Z.r, G[0]), q(H.g, Z.g, G[1]), q(H.b, Z.b, G[2])); } c.needsUpdate = true;
+    const mean = new THREE.Color().copy(H).lerp(Z, 0.4), inside = eye > 0.5; E.sun.position.copy(u.sunDir.value).multiplyScalar(34); E.sun.material.color.setRGB(1, 0.85, 0.65).multiplyScalar((1 - this.storm) * day * 9); E.sun.visible = !inside;
+    E.room.visible = E.floor.visible = E.panes.visible = E.lamps.visible = inside; E.room.material.color.copy(mean).multiply(new THREE.Color(0.2, 0.15, 0.12)).add(new THREE.Color(0.1, 0.062, 0.036).multiplyScalar(lit * 0.9)); E.floor.material.color.copy(mean).multiplyScalar(0.2).add(new THREE.Color(0.11, 0.08, 0.055).multiplyScalar(lit)); this.paneMat.color.copy(H).multiplyScalar(1.5); this.envLamp.color.setRGB(26, 18, 10).multiplyScalar(lit);
+    const old = this.envRT; this.envRT = this.pmrem.fromScene(this.envScene, 0.02); this.scene.environment = this.envRT.texture; old?.dispose();
   }
 
   // ---------- settings, size, saving ----------
   applyPrefs() { this.audio.setVolume(+this.prefs.vol); this.audio.music = !!+this.prefs.music; this.input.sens = +this.prefs.sens; }
   setting(k, v) { this.prefs[k] = +v; write(PREFS, this.prefs); this.applyPrefs(); }
-  resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; this.renderer.setPixelRatio(this.maxRatio * this.scale); this.renderer.setSize(w, h, false); this.cam.aspect = this.arm.cam.aspect = w / h; this.cam.fov = w < h ? 86 : 72; this.cam.updateProjectionMatrix(); this.arm.cam.updateProjectionMatrix(); this.particles.m.material.uniforms.scale.value = h * this.maxRatio * this.scale * 0.7; }
+  resize() { const w = innerWidth, h = innerHeight; if (!w || !h) return; this.renderer.setPixelRatio(this.maxRatio * this.scale); this.renderer.setSize(w, h, false); this.post?.size(w * this.maxRatio * this.scale, h * this.maxRatio * this.scale); this.cam.aspect = this.arm.cam.aspect = w / h; this.cam.fov = w < h ? 86 : 72; this.cam.updateProjectionMatrix(); this.arm.cam.updateProjectionMatrix(); this.particles.m.material.uniforms.scale.value = h * this.maxRatio * this.scale * 0.7; }
   adapt(dt) { // lower the resolution when frames take too long, raise it again when there is room
     this.slow = lerp(this.slow || dt, dt, 0.07); this.adaptT = (this.adaptT || 0) + dt; if (this.adaptT < 2) return; this.adaptT = 0;
     if (this.capped) return;
@@ -137,7 +151,7 @@ class Game {
     const n = /^Digit(\d)$/.exec(code);
     if (n) { const t = this.buildList()[(+n[1] + 9) % 10]; if (t) this.select(t); }
     switch (code) {
-      case 'Minus': case 'Equal': { const t = this.buildList()[code === 'Minus' ? 10 : 11]; if (t) this.select(t); break; }
+      case 'Minus': case 'Equal': case 'BracketLeft': { const t = this.buildList()[{ Minus: 10, Equal: 11, BracketLeft: 12 }[code]]; if (t) this.select(t); break; }
       case 'KeyE': this.interact(); break;
       case 'KeyR': this.rotate(1); break;
       case 'KeyB': this.select(this.build ? null : this.last); break;
@@ -172,7 +186,7 @@ class Game {
       const leg = ax => { const n = ax ? di : dj, dir = ax ? (n > 0 ? 1 : 3) : (n > 0 ? 0 : 2); for (let k = 0; k < Math.abs(n) && out.length < 60; k++) { out.push({ i: x, j: z, dir }); x += DX[dir]; z += DZ[dir]; } };
       leg(first); leg(!first); out.push({ i: x, j: z, dir: out.length ? out[out.length - 1].dir : this.dir });
       const end = out[out.length - 1], back = (end.dir + 2) % 4; // turn the last belt towards a core or machine right next to it
-      const takes = d => { const a = end.i + DX[d], b = end.j + DZ[d], e = f.at(a, b); return f.core.has(key(a, b)) || (e && !(e.type !== 'generator' && e.dir === (d + 2) % 4 && e.type !== 'cross')); };
+      const takes = d => { const a = end.i + DX[d], b = end.j + DZ[d], e = f.at(a, b); return f.core.has(key(a, b)) || (e && !(!SINK.has(e.type) && e.dir === (d + 2) % 4 && e.type !== 'cross')); };
       if (out.length > 1 && !takes(end.dir)) { const d = [0, 1, 2, 3].find(q => q !== back && takes(q) && f.at(end.i + DX[q], end.j + DZ[q])?.type !== 'belt'); if (d !== undefined) end.dir = d; }
     } else out.push({ i: c.i, j: c.j, dir: this.dir });
     const pi = toCell(this.player.pos.x), pj = toCell(this.player.pos.z);
@@ -264,7 +278,7 @@ class Game {
     if (this.cine) this.playCine(dt);
     this.view.showGhost(this.build, this.cells || []); this.view.showMark(this.removing && this.state === 'play' ? this.aimMachine(9) : null);
 
-    this.light(dt); this.view.update(this.t, running ? dt : 0, this.bright); this.particles.update(dt); this.debris.update(dt); this.world.update(this.t, dt, this.night, this.sky.u.horizon.value);
+    this.light(dt); this.view.update(this.t, running ? dt : 0, this.bright); this.particles.update(dt); this.debris.update(dt); this.world.update(this.t, dt, this.night, this.sky.u.horizon.value, this.cam.position);
     this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0 && this.state !== 'menu') { this.hudT = 0.1; this.hud.update(); }
     if (this.state === 'play') this.waypoint();
     let near = 0; for (const e of f.list) if (e.active && BUILDINGS[e.type].power) near += 1 / (1 + ((e.x - this.cam.position.x) ** 2 + (e.z - this.cam.position.z) ** 2) / 40);
@@ -336,8 +350,10 @@ class Game {
     const moon = this.night > 0.5, dir = moon ? u.moonDir.value : sun, I = moon ? 0.55 * smooth(0.5, 1, this.night) * (1 - storm * 0.55) : 3.6 * smooth(-0.02, 0.22, y) * (1 - storm * 0.8);
     this.sun.intensity = I + fl * 5; this.sun.color.setRGB(moon ? 0.55 : 1, moon ? 0.7 : lerp(0.62, 0.95, smooth(0, 0.4, y)), moon ? 1 : lerp(0.34, 0.86, smooth(0, 0.4, y)));
     const tx = Math.round(c.x / 2) * 2, tz = Math.round(c.z / 2) * 2; this.sun.target.position.set(tx, 0, tz); this.sun.position.set(tx, 0, tz).addScaledVector(dir, 120);
-    this.hemi.color.setRGB(0.62 + day * 0.33, 0.74 + day * 0.22, 1); const amb = lerp(0.34, 1.25, day) * lerp(1, 0.6, this.eye) + this.world.lit * this.eye * 0.3; this.hemi.intensity = amb + fl * 1.5;
-    this.scene.environmentIntensity = lerp(0.07, 0.55, day) * lerp(1, 0.55, this.eye) + this.world.lit * this.eye * 0.16; this.bright = clamp(day + 0.12 + this.world.lit * this.eye * 0.5, 0, 1);
+    this.updateEnv(day, dt); weather.wet.value = storm;
+    this.hemi.color.setRGB(0.62 + day * 0.33, 0.74 + day * 0.22, 1); const amb = lerp(0.14, 0.3, day) * lerp(1, 0.55, this.eye) + this.world.lit * this.eye * 0.1; this.hemi.intensity = amb + fl * 1.5;
+    this.scene.environmentIntensity = lerp(1.5, 1, day); this.bright = clamp(day + 0.12 + this.world.lit * this.eye * 0.5, 0, 1);
+    this.shaft ||= { dir: V(0, 1, 0), color: new THREE.Color() }; this.shaft.dir.copy(dir); this.shaft.dir.y = Math.max(0.05, dir.y); this.shaft.color.copy(this.sun.color); this.shaft.shaft = I > 0.02 ? Math.sqrt(I * (moon ? 0.0004 : 0.0011)) : 0;
     this.renderer.toneMappingExposure = lerp(1.25, 0.92, day) * lerp(1, 1.18, this.eye);
     this.scene.fog.color.copy(u.horizon.value); this.scene.fog.density = lerp(0.0032, 0.0075, storm);
     const r = this.rain.userData.u; this.rain.visible = storm > 0.02; r.cam.value.copy(c); r.time.value = this.t % 1000; r.amount.value = storm; r.light.value = 0.2 + day * 0.6 + fl;
@@ -347,7 +363,7 @@ class Game {
   }
 
   render() {
-    const r = this.renderer; this.shadowTick++; r.shadowMap.needsUpdate = this.shadowTick % [4, 2, 1][this.quality] === 0; r.setClearColor(0x000000, 1); r.clear(); r.render(this.scene, this.cam);
+    const r = this.renderer; this.shadowTick++; r.shadowMap.needsUpdate = this.shadowTick % [4, 2, 1][this.quality] === 0; r.setClearColor(0x000000, 1); r.clear(); if (this.post) this.post.render(this.scene, this.cam, this.shaft, this.t); else r.render(this.scene, this.cam);
     const vis = this.state !== 'menu' && !this.cine; this.arm.update(this.player, 1 / 60, this.bright * 0.9 + this.lamp.intensity / 260, this.removing ? 0xff3020 : this.build ? 0x4fffb8 : 0xff9a4a, vis, this.scene.environment);
     if (this.arm.up > 0.02 && this.state !== 'menu') { r.shadowMap.needsUpdate = false; r.clearDepth(); r.render(this.arm.scene, this.arm.cam); }
   }

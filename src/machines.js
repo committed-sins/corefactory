@@ -1,11 +1,11 @@
 // Draws the factory with instancing: one InstancedMesh per machine part, belt shape and item type.
 import * as THREE from 'three';
 import { Geo } from './gfx.js';
-import { BUILDINGS, ITEMS, INTAKE } from './data.js';
+import { BUILDINGS, ITEMS, INTAKE, SINK } from './data.js';
 import { DX, DZ } from './factory.js';
 import { ORE_LOOK } from './world.js';
 
-const DARK = 0x2b3133, STEEL = 0x8c938f, YEL = 0xe0651f, TEAL = 0x3f7f78, INLET = 0x2f8fd0, RED = 0x7a2a20, CREAM = 0xcfc4a8, COPPER = 0xb4632c;
+const DARK = 0x2b3133, STEEL = 0x8c938f, YEL = 0xcf5a1e, TEAL = 0x3f7f78, INLET = 0x2f8fd0, RED = 0x7a2a20, CREAM = 0xcfc4a8, COPPER = 0xb4632c;
 
 // Models face +z (output side). `parts` are animated separately: anim(e, time, object).
 const smoothT = v => v * v * (3 - 2 * v);
@@ -16,8 +16,8 @@ function models() {
     g.box(1.84, 0.16, 1.84, 0, 0.08, 0, DARK).box(0.8, 0.12, 0.3, 0, 0.3, 0.84, YEL).box(0.08, 0.3, 0.34, -0.4, 0.38, 0.82, YEL).box(0.08, 0.3, 0.34, 0.4, 0.38, 0.82, YEL);
     return g;
   };
-  const intake = g => { // blue feed openings on the three sides that accept items
-    for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
+  const intake = (g, sides = [Math.PI / 2, Math.PI, -Math.PI / 2]) => { // blue feed openings on the sides that accept items
+    for (const a of sides) {
       const s = Math.sin(a), c = Math.cos(a), at = (w, h, d, t, y, r, col, rx = 0) => g.box(w, h, d, s * r + c * t, y, c * r - s * t, col, rx, a);
       at(0.74, 0.5, 0.3, 0, 0.56, 0.74, 0x0b0d0e); at(0.1, 0.62, 0.34, -0.42, 0.55, 0.8, INLET); at(0.1, 0.62, 0.34, 0.42, 0.55, 0.8, INLET); at(0.94, 0.1, 0.4, 0, 0.88, 0.8, INLET); at(0.74, 0.06, 0.3, 0, 0.3, 0.82, STEEL);
     }
@@ -29,6 +29,8 @@ function models() {
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) drill.box(0.13, 2.2, 0.13, a * 0.7, 1.15, b * 0.7, YEL, -b * 0.1, 0, a * 0.1).box(0.3, 0.1, 0.3, a * 0.8, 0.15, b * 0.8, STEEL);
   drill.box(1.35, 0.07, 0.08, 0, 1.25, -0.72, DARK).box(1.35, 0.07, 0.08, 0, 1.25, 0.68, DARK).box(1.5, 0.06, 0.06, 0, 0.72, -0.76, STEEL, 0, 0, 0.6);
   for (const a of [-0.36, 0.36]) drill.box(0.08, 2, 0.12, a, 1.35, -0.12, STEEL);
+  drill.tube([[0.42, 2.6, 0.2], [0.72, 2.75, 0.3], [0.86, 2.3, 0.35], [0.8, 1.2, 0.5], [0.84, 0.4, 0.72]], 0.03, 0x1b1c1c).box(0.34, 0.42, 0.16, -0.8, 1.05, 0.62, 0x5d6663).box(0.2, 0.12, 0.02, -0.8, 1.13, 0.71, 0x14181a).cyl(0.02, 0.02, 0.03, -0.86, 0.97, 0.71, 0xb03020, 10, Math.PI / 2).cyl(0.02, 0.02, 0.03, -0.76, 0.97, 0.71, 0x2f8a4a, 10, Math.PI / 2);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) drill.bolts([[a * 0.88, 0.21, b * 0.88], [a * 0.72, 0.21, b * 0.88], [a * 0.88, 0.21, b * 0.72], [a * 0.58, 2.34, b * 0.58], [a * 0.3, 2.34, b * 0.58]]);
   drill.box(1.3, 0.16, 1.3, 0, 2.25, 0, YEL).box(0.6, 0.34, 0.5, 0, 2.45, -0.1, TEAL).cyl(0.1, 0.1, 0.5, 0.42, 2.42, 0.2, DARK, 10).cyl(0.035, 0.035, 1.5, 0.52, 1.7, -0.45, COPPER, 8, 0.15);
   drill.box(0.5, 0.1, 0.85, 0, 0.27, 0.52, DARK, -0.3).box(0.06, 0.2, 0.9, -0.28, 0.33, 0.52, YEL, -0.3).box(0.06, 0.2, 0.9, 0.28, 0.33, 0.52, YEL, -0.3).box(0.46, 0.1, 0.3, 0.72, 0.95, -0.55, TEAL);
   const bit = new Geo().cyl(0.085, 0.085, 1.25, 0, 0.1, 0, 0x6d7472, 10).cyl(0.13, 0.02, 0.26, 0, -0.62, 0, 0x4b5150, 8);
@@ -45,24 +47,41 @@ function models() {
     { geo: new Geo().add(new THREE.IcosahedronGeometry(0.15, 0), 0, 0, 0, 0xffffff).add(new THREE.IcosahedronGeometry(0.1, 0), 0.13, -0.04, 0.05, 0xc9c2ba), ore: true, anim: (e, t, o) => { const p = (e.t / 2 - 0.6) / 0.4; if (p <= 0 || !e.active) { o.scale.setScalar(0); return; } o.position.set(0, 0.24 + p * 0.27, 0.2 + p * 0.68); o.rotation.set(p * 2, e.id, p); } }] };
 
   const furnace = intake(base(new Geo())).box(1.6, 1.4, 1.45, 0, 0.86, -0.1, 0x8a5a44).box(1.7, 0.14, 1.55, 0, 1.6, -0.1, DARK).cyl(0.2, 0.26, 1, -0.45, 2.1, -0.45, DARK, 14).cyl(0.26, 0.26, 0.1, -0.45, 2.55, -0.45, STEEL, 14).box(0.72, 0.34, 0.1, 0, 0.56, 0.64, DARK).box(0.9, 0.09, 0.2, 0, 0.78, 0.68, STEEL).box(0.5, 0.08, 0.03, 0, 1.2, 0.635, DARK).box(0.5, 0.08, 0.03, 0, 1.34, 0.635, DARK).cyl(0.28, 0.28, 0.35, 0.4, 1.8, -0.3, TEAL, 16);
+  for (const y of [0.98, 1.44]) furnace.box(1.65, 0.07, 1.5, 0, y, -0.1, 0x3a3f3f); for (const x of [-0.7, -0.35, 0, 0.35, 0.7]) furnace.bolts([[x, 0.98, 0.665, 'z'], [x, 1.44, 0.665, 'z'], [x, 0.98, -0.865, 'z'], [x, 1.44, -0.865, 'z']]); for (const z of [-0.65, -0.3, 0.05, 0.4]) furnace.bolts([[0.84, 1.44, z, 'x'], [-0.84, 1.44, z, 'x']]);
+  furnace.tube([[0.4, 1.95, -0.3], [0.4, 2.2, -0.3], [0.2, 2.32, -0.38], [-0.2, 2.3, -0.45], [-0.42, 2.25, -0.45]], 0.05, COPPER, 9).tube([[0.62, 1.66, 0.35], [0.62, 1.85, 0.35], [0.8, 1.85, 0.5], [0.92, 1.6, 0.55], [0.9, 1.1, 0.55]], 0.03, STEEL).cyl(0.09, 0.09, 0.05, 0.55, 1.24, 0.66, 0xd8d2c4, 18, Math.PI / 2).cyl(0.1, 0.1, 0.03, 0.55, 1.24, 0.645, DARK, 18, Math.PI / 2).box(0.012, 0.06, 0.01, 0.56, 1.26, 0.69, 0xa02818, 0, 0, -0.6); for (const y of [1.75, 2.1, 2.4]) furnace.cyl(0.25, 0.25, 0.035, -0.45, y, -0.45, 0x54504a, 14);
   m.furnace = { body: furnace, parts: [{ geo: new Geo().box(0.56, 0.2, 0.06, 0, 0, 0, 0xffffff), glow: 0xff6a1a, anim: (e, t, o) => { o.position.set(0, 0.54, 0.68); } }], smoke: [-0.45, 2.7, -0.45] };
 
   const press = intake(base(new Geo())).box(0.3, 2.1, 0.9, -0.7, 1.2, 0, TEAL).box(0.3, 2.1, 0.9, 0.7, 1.2, 0, TEAL).box(1.8, 0.5, 1, 0, 2.15, 0, TEAL).box(1.1, 0.4, 1, 0, 0.4, 0, STEEL).cyl(0.2, 0.2, 0.3, 0, 2.5, 0, STEEL, 14).box(0.32, 0.12, 0.92, -0.7, 0.9, 0, YEL).box(0.32, 0.12, 0.92, 0.7, 0.9, 0, YEL);
+  for (const s of [-1, 1]) { press.box(0.1, 1.5, 0.12, s * 0.7, 1.45, 0.47, YEL).cyl(0.07, 0.07, 1.1, s * 0.46, 1.4, -0.28, 0xa9afab, 12); for (const y of [1.98, 2.1, 2.22, 2.34]) press.bolts([[s * 0.75, y, 0.51, 'z'], [s * 0.55, y, 0.51, 'z']], 0.026); }
+  press.box(0.5, 0.3, 0.45, 0.45, 2.5, -0.15, 0x3b4346).cyl(0.13, 0.13, 0.4, -0.5, 2.55, 0, 0x3b4346, 16, 0, Math.PI / 2).tube([[-0.3, 2.55, 0], [-0.1, 2.62, 0.1], [0.05, 2.6, 0.12], [0.02, 2.5, 0.1]], 0.03, COPPER).tube([[0.45, 2.65, 0.05], [0.7, 2.75, 0.3], [0.9, 2.4, 0.42], [0.88, 1.6, 0.42]], 0.028, 0x1b1c1c).box(0.3, 0.12, 0.02, 0, 2.16, 0.51, CREAM).box(0.24, 0.02, 0.01, 0, 2.18, 0.522, 0x222222);
   m.press = { body: press, parts: [{ geo: new Geo().cyl(0.14, 0.14, 1, 0, 0.6, 0, STEEL, 12).box(0.95, 0.3, 0.8, 0, 0, 0, DARK).box(0.97, 0.08, 0.82, 0, -0.1, 0, YEL), anim: (e, t, o) => { o.position.y = 0.95 + Math.abs(Math.sin(e.spin * 0.5)) ** 0.5 * 0.55; } }] };
 
   const asm = intake(base(new Geo())).box(1.7, 0.75, 1.7, 0, 0.5, 0, CREAM).box(1.72, 0.12, 1.72, 0, 0.72, 0, RED).cyl(0.42, 0.5, 0.2, 0, 0.97, -0.3, DARK, 18).box(0.7, 0.06, 0.5, 0, 0.92, 0.5, STEEL).box(0.3, 0.7, 0.2, -0.68, 1.2, -0.7, DARK);
+  asm.box(0.24, 0.34, 0.02, -0.68, 1.32, -0.59, 0x14181a).tube([[-0.68, 0.9, -0.7], [-0.5, 0.95, -0.55], [-0.35, 1.02, -0.45]], 0.03, 0x1b1c1c).box(0.34, 0.2, 0.3, 0.6, 0.88, 0.55, 0x5a5f5c).box(0.3, 0.02, 0.26, 0.6, 0.985, 0.55, 0x1c1e1f); for (let k = 0; k < 8; k++) asm.bolts([[Math.sin(k * 0.785) * 0.45, 1.075, Math.cos(k * 0.785) * 0.45 - 0.3]], 0.024); for (const s of [-1, 1]) for (const y of [0.25, 0.62]) asm.bolts([[s * 0.76, y, 0.86, 'z'], [s * 0.55, y, 0.86, 'z']]);
   m.assembler = { body: asm, parts: [{ geo: new Geo().cyl(0.17, 0.2, 0.5, 0, 0.25, 0, YEL, 14).box(0.18, 0.8, 0.2, 0, 0.8, 0.12, YEL, 0.3).box(0.15, 0.15, 0.75, 0, 1.12, 0.55, YEL, 0.35).cyl(0.05, 0.05, 0.4, 0, 0.85, 0.85, STEEL, 8).box(0.24, 0.06, 0.1, 0, 0.66, 0.85, DARK), anim: (e, t, o) => { o.position.set(0, 1.02, -0.3); o.rotation.y = Math.sin(e.spin * 0.5) * 1.3; o.rotation.x = Math.max(0, Math.cos(e.spin)) * 0.07; } }] };
 
   const disp = base(new Geo()).box(1.5, 1.1, 1.3, 0, 0.7, -0.15, TEAL).box(1.6, 0.12, 1.4, 0, 1.3, -0.15, YEL).box(0.8, 0.55, 0.1, 0, 0.62, 0.52, DARK).cyl(0.35, 0.45, 0.3, 0, 1.5, -0.2, STEEL, 16);
+  for (let k = 0; k < 6; k++) disp.box(0.03, 0.4, 0.02, -0.76, 0.75, -0.55 + k * 0.16, DARK); disp.tube([[0.4, 1.35, -0.5], [0.45, 1.75, -0.55], [0.2, 1.8, -0.4], [0, 1.66, -0.25]], 0.04, COPPER).box(0.46, 0.18, 0.03, 0.4, 0.98, 0.51, CREAM); for (const x of [-0.68, 0.68]) disp.bolts([[x, 0.3, 0.505, 'z'], [x, 0.7, 0.505, 'z'], [x, 1.15, 0.505, 'z']]);
   m.dispenser = { body: disp, parts: [{ geo: new Geo().box(0.5, 0.06, 0.03, 0, 0, 0, 0xffffff), glow: 0x4fffd0, anim: (e, t, o) => o.position.set(0, 1.08, 0.52) }] };
 
+  // exporter: four intakes under a glass pneumatic tube that shoots capsules towards the core
+  const exp = intake(new Geo().box(1.84, 0.16, 1.84, 0, 0.08, 0, DARK).box(1.4, 0.95, 1.4, 0, 0.6, 0, 0x5d6663).box(1.56, 0.12, 1.56, 0, 1.12, 0, YEL), [0, Math.PI / 2, Math.PI, -Math.PI / 2]).cyl(0.42, 0.55, 0.28, 0, 1.3, 0, STEEL, 20).cyl(0.34, 0.34, 0.1, 0, 2.62, 0, STEEL, 20).cyl(0.2, 0.3, 0.2, 0, 2.76, 0, DARK, 18);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; exp.cyl(0.03, 0.03, 1.25, Math.cos(a) * 0.31, 2.02, Math.sin(a) * 0.31, STEEL, 8); }
+  exp.cyl(0.33, 0.33, 0.04, 0, 2.02, 0, STEEL, 20).box(0.3, 0.2, 0.12, 0.45, 1.28, 0.62, DARK);
+  m.exporter = { body: exp, parts: [
+    { geo: new Geo().cyl(0.17, 0.17, 0.3, 0, 0, 0, YEL, 14).cyl(0.18, 0.18, 0.05, 0, 0.13, 0, CREAM, 14).cyl(0.18, 0.18, 0.05, 0, -0.13, 0, CREAM, 14), anim: (e, t, o) => { const p = e.t > 0 ? 1 - ((e.t / 0.45) % 1) : 0; o.position.y = 1.5 + p * p * 1.05; } },
+    { geo: new Geo().cyl(0.36, 0.36, 0.05, 0, 0, 0, 0xffffff, 20), glow: 0x3fc8ff, anim: (e, t, o) => { o.position.y = 1.46; } }] };
+
   const gen = base(new Geo()).cyl(0.55, 0.55, 1.5, -0.25, 0.95, -0.05, 0x3b4346, 20, Math.PI / 2).cyl(0.58, 0.58, 0.08, -0.25, 0.95, -0.4, YEL, 20, Math.PI / 2).cyl(0.58, 0.58, 0.08, -0.25, 0.95, 0.35, YEL, 20, Math.PI / 2).cyl(0.16, 0.2, 1.1, -0.25, 1.85, -0.5, DARK, 14).box(0.5, 0.7, 1, 0.6, 0.5, -0.1, TEAL).box(0.5, 0.36, 0.06, -0.25, 0.8, 0.73, DARK);
+  for (let k = 0; k < 9; k++) gen.cyl(0.575, 0.575, 0.012, -0.25, 0.95, -0.3 + k * 0.07, 0x4d5659, 20, Math.PI / 2); for (let k = 0; k < 14; k++) { const a = k * Math.PI / 7; gen.bolts([[-0.25 + Math.cos(a) * 0.5, 0.95 + Math.sin(a) * 0.5, 0.71, 'z']], 0.024); } gen.tube([[-0.25, 1.5, 0.3], [-0.1, 1.75, 0.3], [0.3, 1.7, 0.2], [0.6, 1.3, 0.1], [0.6, 0.85, 0]], 0.05, COPPER, 9); for (let k = 0; k < 5; k++) gen.box(0.02, 0.05, 0.8, 0.86, 0.35 + k * 0.08, -0.1, DARK);
   m.generator = { body: gen, parts: [
     { geo: new Geo().add(new THREE.TorusGeometry(0.5, 0.07, 8, 24), 0, 0, 0, STEEL, 0, Math.PI / 2).box(0.06, 0.95, 0.08, 0, 0, 0, STEEL).box(0.06, 0.08, 0.95, 0, 0, 0, STEEL), anim: (e, t, o) => { o.position.set(0.9, 1.05, -0.1); o.rotation.x = e.spin * 1.6; } },
     { geo: new Geo().box(0.4, 0.26, 0.05, 0, 0, 0, 0xffffff), glow: 0xff7a22, anim: (e, t, o) => o.position.set(-0.25, 0.8, 0.76) }], smoke: [-0.25, 2.5, -0.5] };
 
   const blast = intake(base(new Geo())).cyl(0.55, 0.85, 2.6, 0, 1.45, -0.05, 0x6f4a3a, 20).cyl(0.35, 0.55, 0.8, 0, 3.15, -0.05, DARK, 20).cyl(0.45, 0.35, 0.3, 0, 3.7, -0.05, STEEL, 20); for (const [y, r] of [[0.6, 0.83], [1.3, 0.75], [2, 0.67], [2.65, 0.59]]) blast.cyl(r, r, 0.1, 0, y, -0.05, YEL, 20);
   blast.cyl(0.1, 0.1, 2.6, 0.78, 1.8, -0.4, COPPER, 10).cyl(0.1, 0.1, 0.7, 0.5, 3.05, -0.3, COPPER, 10, 0, 1.2).box(0.6, 0.4, 0.3, 0, 0.65, 0.68, DARK);
+  for (const [y, r] of [[0.6, 0.86], [1.3, 0.78], [2, 0.7]]) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; blast.add(new THREE.SphereGeometry(0.026, 6, 4), Math.sin(a) * r, y, Math.cos(a) * r - 0.05, 0x7d817c); }
+  for (let k = 0; k < 9; k++) blast.box(0.34, 0.03, 0.03, -0.8 + k * 0.03, 0.4 + k * 0.28, 0.32, STEEL); for (const z of [0.16, 0.48]) blast.box(0.035, 2.6, 0.035, -0.68, 1.5, z, STEEL, 0, 0, -0.107); blast.tube([[0.5, 1.1, 0.6], [0.75, 1, 0.55], [0.85, 0.7, 0.35], [0.85, 0.3, 0.2]], 0.06, COPPER, 9);
   m.blast = { body: blast, parts: [{ geo: new Geo().box(0.42, 0.24, 0.05, 0, 0, 0, 0xffffff), glow: 0xffa030, anim: (e, t, o) => o.position.set(0, 0.65, 0.84) }], smoke: [0, 3.95, -0.05] };
 
   const mast = new Geo().box(0.7, 0.2, 0.7, 0, 0.1, 0, 0x8b8578).cyl(0.07, 0.12, 4.8, 0, 2.4, 0, 0x5c4a36, 10).box(1.5, 0.1, 0.1, 0, 4.5, 0, 0x5c4a36).box(0.1, 0.1, 1.5, 0, 4.5, 0, 0x5c4a36); for (const [a, b] of [[-0.65, 0], [0.65, 0], [0, -0.65], [0, 0.65]]) mast.cyl(0.06, 0.08, 0.2, a, 4.65, b, 0x7d3b22, 8);
@@ -126,6 +145,7 @@ function beltGeo(shape) {
       rails.box(0.12, 0.26, len, (s[0] + e[0]) / 2, 0.31, (s[1] + e[1]) / 2, YEL, 0, Math.atan2(e[0] - s[0], e[1] - s[1]));
     }
   }
+  if (!shape) { for (let k = 0; k < 4; k++) { const z = -0.75 + k * 0.5; rails.cyl(0.055, 0.055, 1.3, 0, 0.27, z, 0x6f7673, 8, 0, Math.PI / 2).bolts([[0.765, 0.33, z, 'x'], [-0.765, 0.33, z, 'x']], 0.024); } rails.box(1.5, 0.05, 0.05, 0, 0.12, -0.7, DARK).box(1.5, 0.05, 0.05, 0, 0.12, 0.7, DARK); }
   if (!shape) rails.box(1.3, 0.12, 1.98, 0, 0.26, 0, DARK).box(0.1, 0.24, 0.1, -0.7, 0.1, -0.7, DARK).box(0.1, 0.24, 0.1, 0.7, 0.1, -0.7, DARK).box(0.1, 0.24, 0.1, -0.7, 0.1, 0.7, DARK).box(0.1, 0.24, 0.1, 0.7, 0.1, 0.7, DARK);
   else rails.box(1.1, 0.12, 1.1, shape * 0.3, 0.26, 0.3, DARK).box(0.1, 0.24, 0.1, -shape * 0.2, 0.1, -0.2, DARK).box(0.1, 0.24, 0.1, shape * 0.7, 0.1, 0.7, DARK);
   const s = new THREE.BufferGeometry();
@@ -180,9 +200,9 @@ export class MachineView {
     this.reach = new THREE.Mesh(new THREE.RingGeometry(11.85, 12, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.6, depthWrite: false })); this.reach.visible = false; this.scene.add(this.reach);
     this.mark = new THREE.Mesh(new THREE.BoxGeometry(1.98, 1, 1.98), new THREE.MeshBasicMaterial({ color: 0xff4020, transparent: true, opacity: 0.3, depthWrite: false })); this.mark.visible = false; this.scene.add(this.mark);
   }
-  ports(i, j, dir, out) { // blue arrows into the three intakes, optionally the yellow one out of the chute
+  ports(i, j, dir, out, all = false) { // blue arrows into the three intakes, optionally the yellow one out of the chute
     const o = this.o; o.scale.setScalar(1);
-    for (let n = out ? 0 : 1; n < 4; n++) { const d = (dir + n) % 4; o.position.set(i * 2 + 1 + DX[d] * 1.35, 0.5, j * 2 + 1 + DZ[d] * 1.35); o.rotation.set(0, (n ? d + 2 : d) * Math.PI / 2, 0); o.updateMatrix(); (n ? this.inArrows : this.arrows).push(o.matrix); }
+    for (let n = out || all ? 0 : 1; n < 4; n++) { const d = (dir + n) % 4; o.position.set(i * 2 + 1 + DX[d] * 1.35, 0.5, j * 2 + 1 + DZ[d] * 1.35); o.rotation.set(0, (n || all ? d + 2 : d) * Math.PI / 2, 0); o.updateMatrix(); (n || all ? this.inArrows : this.arrows).push(o.matrix); }
   }
   // cells: [{i,j,dir,ok}]
   showGhost(type, cells) {
@@ -196,10 +216,10 @@ export class MachineView {
       const o = this.o;
       for (const c of cells) {
         o.position.set(c.i * 2 + 1, 0.02, c.j * 2 + 1); o.rotation.set(0, c.dir * Math.PI / 2, 0); o.scale.setScalar(1.01); o.updateMatrix(); this.ghost.push(o.matrix);
-        if (INTAKE.has(type)) this.ports(c.i, c.j, c.dir, false);
-        if (type !== 'cross' && type !== 'mast' && type !== 'solar' && type !== 'generator') { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
+        if (INTAKE.has(type) || SINK.has(type)) this.ports(c.i, c.j, c.dir, false, SINK.has(type));
+        if (type !== 'cross' && type !== 'mast' && type !== 'solar' && !SINK.has(type)) { const k = type === 'belt' ? 0 : 1.35; o.position.set(c.i * 2 + 1 + DX[c.dir] * k, 0.5, c.j * 2 + 1 + DZ[c.dir] * k); o.updateMatrix(); this.arrows.push(o.matrix); }
       }
-      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if (INTAKE.has(e.type) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true);
+      const l = cells[cells.length - 1]; if (type === 'belt') for (const e of this.f.list) if ((INTAKE.has(e.type) || SINK.has(e.type)) && Math.abs(e.i - l.i) + Math.abs(e.j - l.j) < 6) this.ports(e.i, e.j, e.dir, true, SINK.has(e.type));
       o.scale.setScalar(1);
       this.gridMesh.position.set(l.i * 2, 0.045, l.j * 2); this.reach.position.set(l.i * 2 + 1, 0.06, l.j * 2 + 1);
     }

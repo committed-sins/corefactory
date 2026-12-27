@@ -20,7 +20,7 @@ export class Hud {
 
   bar() {
     const g = this.g, f = g.factory, list = g.buildList();
-    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n < 10 ? (n + 1) % 10 : ['ß', '´'][n - 10]}</span>${this.img(t)}</button>`).join(''));
+    this.set('#bar', !f.coreOn ? '' : list.map((t, n) => `<button data-t="${t}" class="${g.build === t ? 'sel' : ''}${f.canPay(BUILDINGS[t].cost) ? '' : ' poor'}${this.fresh.has(t) ? ' fresh' : ''}" title="${BUILDINGS[t].name}"><span>${n < 10 ? (n + 1) % 10 : ['ß', '´', 'ü'][n - 10]}</span>${this.img(t)}</button>`).join(''));
     let hint = '';
     if (g.build) { const b = BUILDINGS[g.build], n = Math.max(1, g.cells?.length || 1); hint = `<b>${b.name}</b>${n > 1 ? ` × ${n}` : ''} ${this.cost(b.cost, n)}${b.power ? (b.power > 0 ? `braucht ${b.power} kW` : `liefert ${-b.power} kW`) : ''}${g.input.touch ? '' : `<br>${b.desc}<br><kbd>R</kbd> oder Mausrad dreht, <kbd>Rechtsklick</kbd> beendet`}`; } else if (g.removing) hint = '<b>Abbau</b><br>Klick auf ein Gebäude reißt es ab. Du bekommst alles Material zurück.' + (g.input.touch ? '' : ' <kbd>X</kbd> beendet.');
     this.set('#hint', hint);
@@ -82,7 +82,7 @@ export class Hud {
     if (e.type === 'assembler') body = `<h2>Rezept</h2>${f.recipes('assembler').map(r => `<button class="opt${r.id === e.recipe ? ' sel' : ''}" data-do="recipe" data-arg="${r.id}">${this.img(r.id)}${ITEMS[r.id].name}</button>`).join('')}<p>Braucht: ${this.need(RECIPES.assembler.find(r => r.id === e.recipe))}</p>`;
     if (e.type === 'dispenser') body = `<h2>Ausgeben</h2>${Object.keys(ITEMS).filter(i => i === e.item || f.stock[i] !== undefined).map(i => `<button class="opt${i === e.item ? ' sel' : ''}" data-do="item" data-arg="${i}">${this.img(i)}${ITEMS[i].name} (${f.stock[i] || 0})</button>`).join('')}`;
     if (RECIPES[e.type] && e.type !== 'assembler') body = `<h2>Kann herstellen</h2>${f.recipes(e.type).map(r => `<p>${this.need(r)} wird zu ${bag(r.out)}</p>`).join('')}`;
-    const html = `<div class="card"><h1>${b.name}</h1><p>${b.desc}</p><p>Zustand: <b>${STATUS[e.status]}</b></p>${body}${e.type === 'solar' ? '' : `<h2>Eingang</h2>${bag(e.in)}<h2>Ausgang</h2>${bag(e.out)}`}<p><button class="btn" data-do="resume">Schließen</button><button class="btn alt" data-do="scrap">Abreißen</button></p></div>`;
+    const html = `<div class="card"><h1>${b.name}</h1><p>${b.desc}</p><p>Zustand: <b>${STATUS[e.status]}</b></p>${body}${e.type === 'exporter' ? `<h2>Gutgeschrieben</h2><p>${e.sent || 0} Teile${e.last ? `, zuletzt ${ITEMS[e.last].name}` : ''}</p>` : e.type === 'solar' ? '' : `<h2>Eingang</h2>${bag(e.in)}<h2>Ausgang</h2>${bag(e.out)}`}<p><button class="btn" data-do="resume">Schließen</button><button class="btn alt" data-do="scrap">Abreißen</button></p></div>`;
     if (this.panelId !== 'machine' || this.cache['#panel'] !== html) this.panel('machine', html);
   }
   need(r) { return Object.entries(r.in).map(([k, v]) => `<span class="cost">${this.img(k)}${v} ${ITEMS[k].name}</span>`).join(''); }

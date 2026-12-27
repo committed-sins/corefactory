@@ -17,7 +17,10 @@ Adresszusätze: `?q=0|1|2` für die Grafikstufe, `?touch` erzwingt die Touch-Ste
 | `src/factory.js` | Simulation: Raster, Bänder, Maschinen, Strom, Forschung, Speichern. Kennt keine Grafik |
 | `src/machines.js` | Maschinen-, Band- und Materialmodelle (Instancing), Bauvorschau, Symbole |
 | `src/world.js` | Halle, Hof, Gelände, Stadt, Kollisionen |
-| `src/gfx.js` | Prozedurale Texturen, Himmel, Regen, Partikel, Blitz |
+| `src/gfx.js` | Rauschen, Geometrie-Baukasten (abgeschrägte Kanten), Himmel, Regen, Partikel, Blitz |
+| `src/materials.js` | Prozedurale Texturen und die Verwitterung im Shader: Lackabplatzer, Rost, Schmutz, Pfützen, Nässe |
+| `src/post.js` | Bildkette ab Grafikstufe 1: Umgebungsverdeckung, Lichtstrahlen, Überstrahlen, Farbabstimmung |
+| `src/plants.js` | Tannen und die Wiese, die um den Spieler mitwandert |
 | `src/debris.js` | Gesteinsbrocken, die beim Abbau wegfliegen |
 | `src/player.js` | Bewegung, Akku, Roboterarm |
 | `src/main.js` | Spielablauf, Bauen, Benutzen, Zwischensequenzen, Licht und Tageszeit |
