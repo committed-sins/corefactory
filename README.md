@@ -28,7 +28,7 @@ You are K-17, an old robot in an abandoned factory that was cut off from the gri
 
 ## Play
 
-The first playable version runs in the browser. The game itself is in German. On Windows with Python installed, double-click `start.cmd`. On any system:
+The game runs in the browser and can be played from start to finish. The game itself is in German. On Windows with Python installed, double-click `start.cmd`. On any system:
 
 ```bash
 python tools/serve.py --open
@@ -37,6 +37,8 @@ python tools/serve.py --open
 Plays with mouse and keyboard, or on a phone in landscape: left thumb walks, right thumb looks, the big button does whatever fits. How it works inside: [DEVELOPMENT.md](DEVELOPMENT.md) (in German).
 
 Everything in the game is made by the program while it loads: models, textures, sky and sounds. Only the music is recorded: [free pieces (CC0)](music/CREDITS.md) by MintoDog, Tsorthan Grove and The Cynic Project. Built with [Three.js](https://threejs.org), without a game engine.
+
+The game saves by itself in the browser. The menu item “Spielstand sichern” copies the save as text, so you can keep it or load it elsewhere.
 
 ## Ideas and bugs
 
