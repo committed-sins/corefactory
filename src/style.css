@@ -51,6 +51,8 @@ kbd { font: inherit; font-weight: 700; color: var(--ink); background: var(--ambe
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--amber); } .foot { position: sticky; bottom: -28px; margin-top: 14px; padding: 6px 0; background: #1b1712; } .foot p:empty { display: none; } .touch .foot { bottom: -14px; }
 @media (max-width: 820px) { .binds { grid-template-columns: max-content 1fr; } }
 
+textarea { width: 100%; font: 13px/1.4 Consolas, monospace; background: #2a231a; color: var(--text); border: 1px solid var(--line); padding: 8px; resize: vertical; user-select: text; -webkit-user-select: text; } .copy { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 4px 0; } .copy .btn { margin: 0; }
+
 /* ---------- phones ---------- */
 #touch, #turn { display: none; }
 #stick { position: fixed; display: none; border-radius: 50%; border: 2px solid rgba(255, 226, 190, .4); background: rgba(20, 17, 13, .28); pointer-events: none; } #stick.on { display: block; } #stick.run { border-color: var(--amber); }

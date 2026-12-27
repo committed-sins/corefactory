@@ -23,6 +23,7 @@ Du bist K-17, ein alter Roboter in einer verlassenen Fabrik, die seit 41 Jahren 
 - **Restaurierung**: Sechs Arbeiten machen aus der Ruine wieder eine richtige Fabrikhalle, vom undichten Dach bis zum Hallenkran.
 - **Forschung**: 36 Technologien schalten Kupfer, Kohle, Kristalle, Stahl, Glas, neue Maschinen und Verbesserungen für den Roboter frei.
 - **Erweiterungen**: Südhalle, Laborflügel, Kühlturm, Solardach, Ladebogen und Drohnenhangar lassen die Fabrik wachsen.
+- **Deine Steuerung**: Jede Taste lässt sich umbelegen, am Handy lassen sich die Knöpfe verschieben, vergrößern und spiegeln.
 - **Ein Ende**: Bau Kernzellen und zünde den Kern wieder. Danach kannst du weiterbauen.
 
 ## Spielen

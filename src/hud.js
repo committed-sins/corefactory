@@ -54,7 +54,7 @@ export class Hud {
   panel(id, html, cls = '') { this.panelId = id; const p = $('#panel'); p.hidden = !id; p.className = cls; if (id) { this.cache['#panel'] = html; p.innerHTML = html; } }
   menu(hasSave) {
     this.panel('menu', `<div><h1>Core<br>Factory</h1><p>Du bist K-17, ein vergessener Roboter in einer vergessenen Fabrik. Heute Nacht zieht ein Gewitter auf.</p>
-      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}<button class="btn alt" data-do="controls">Steuerung</button></div>`, 'menu');
+      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}<button class="btn alt" data-do="controls">Steuerung</button><button class="btn alt" data-do="saves">Spielstand sichern</button></div>`, 'menu');
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
   text(s) { return s.replace(/\{(\w+)\}/g, (_, a) => this.g.input.name(a)); } // {KeyT} becomes the key the player chose
@@ -74,8 +74,19 @@ export class Hud {
     this.panel('controls', `<div class="card"><h1>Steuerung</h1>${body}<div class="foot"><p>${note || (wait ? 'Esc bricht ab.' : '')}</p><button class="btn" data-do="back">Zurück</button><button class="btn alt" data-do="reset-controls">Zurücksetzen</button></div></div>`);
     $('#panel .card').scrollTop = top || 0;
   }
+  saves({ code = '', note = '' } = {}) {
+    const b = this.g.backup, time = t => new Date(t).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }), has = this.g.hasSave();
+    this.panel('saves', `<div class="card"><h1>Spielstand sichern</h1><p id="cloud">${b.db ? 'Dein Werk wird jede Minute zusätzlich außerhalb dieses Browsers gesichert.' : 'Dein Werk liegt nur in diesem Browser. Kopier es, bevor du Browserdaten löschst.'}</p>
+      <button class="btn" data-do="copy-save"${has ? '' : ' disabled'}>Spielstand kopieren</button><h2>Spielstand laden</h2><p>Füge hier einen kopierten Spielstand ein. Er ersetzt den aktuellen.</p><textarea id="code" rows="3" spellcheck="false" aria-label="Kopierter Spielstand"></textarea>
+      <button class="btn alt" data-do="load-save">Text laden</button><div id="copies"></div><div class="foot"><p>${note}</p><button class="btn" data-do="back">Zurück</button></div></div>`);
+    $('#code').value = code; if (code) $('#code').select(); if (!b.db) return;
+    b.list().then(l => {
+      if (this.panelId !== 'saves' || !l.length) return; this.copies = l; $('#copies').innerHTML = '<h2>Automatische Sicherungen</h2>';
+      for (const c of l) { const e = document.createElement('div'), t = document.createElement('span'), k = document.createElement('button'); e.className = 'copy'; t.textContent = `${time(c.at)}, ${+c.buildings || 0} Gebäude, ${+c.tech || 0} Forschungen, ${Math.round((+c.played || 0) / 60)} min gespielt`; k.className = 'btn alt'; k.dataset.do = 'load-copy'; k.dataset.arg = c.id; k.textContent = 'Laden'; e.append(t, k); $('#copies').append(e); }
+    }).catch(() => { if (this.panelId === 'saves') $('#copies').textContent = 'Die Sicherungen sind gerade nicht erreichbar.'; });
+  }
   pause(s) {
-    this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><button class="btn alt" data-do="controls">Steuerung anpassen</button><h2>Einstellungen</h2>
+    this.panel('pause', `<div class="card"><h1>Pause</h1><p>Dein Werk wird automatisch gespeichert.</p><button class="btn" data-do="resume">Weiterspielen</button><button class="btn alt" data-do="menu">Hauptmenü</button><button class="btn alt" data-do="controls">Steuerung anpassen</button><button class="btn alt" data-do="saves">Spielstand sichern</button><h2>Einstellungen</h2>
       <label class="row"><span>Lautstärke</span><input type="range" min="0" max="1" step=".05" value="${s.vol}" data-set="vol"></label>
       <label class="row"><span>Musik</span><input type="range" min="0" max="1" step=".05" value="${s.music}" data-set="music"></label>
       <label class="row"><span>Grafik</span><select data-set="q">${['Einfach', 'Mittel', 'Hoch'].map((n, k) => `<option value="${k}"${s.q === k ? ' selected' : ''}>${n}</option>`).join('')}</select><small>gilt nach dem Neuladen</small></label></div>`);

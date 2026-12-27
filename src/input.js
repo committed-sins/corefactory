@@ -24,7 +24,7 @@ export class Input {
     this.setTouch(new URLSearchParams(location.search).has('touch') || matchMedia('(pointer: coarse)').matches);
     addEventListener('keydown', e => {
       if (this.capture) { e.preventDefault(); if (!e.repeat) this.capture(e.code, e.key); return; }
-      if (e.target.tagName === 'INPUT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       else if (game.state === 'play' && this.binds.bound(e.code) && !e.ctrlKey && !e.metaKey) e.preventDefault(); // e.g. ' opens the search in Firefox
       if (!e.repeat) this.press(e.code);
@@ -38,7 +38,7 @@ export class Input {
       const b = this.button(e); if (b === 0) { this.fire = true; game.primary(true); } else if (b === 2) game.secondary(); else if (this.binds.bound(`Mouse${b}`)) { e.preventDefault(); this.press(`Mouse${b}`); }
     });
     addEventListener('mouseup', e => { if (this.touch) return; const b = this.button(e); if (b === 0 && this.fire) { this.fire = false; game.primary(false); } else if (this.binds.bound(`Mouse${b}`)) { e.preventDefault(); this.lift(`Mouse${b}`); } });
-    addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
     addEventListener('mousemove', e => { if (!this.touch && (this.locked || (this.noLock && game.state === 'play'))) this.look(e.movementX, e.movementY, 0.0021); });
     addEventListener('wheel', e => { if (game.state === 'play') game.rotate((e.deltaY > 0) !== !!this.opt.wheel ? 1 : -1); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === canvas; if (this.locked) this.everLocked = true; if (was && !this.locked && game.state === 'play') game.pause(); });
