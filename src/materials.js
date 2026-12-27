@@ -34,7 +34,7 @@ function surface(size, bump, metres, fn) {
 
 export const weather = { wet: { value: 0 }, dry: { value: 0 }, holes: { value: [] } }; // shared by all materials
 // How far each restoration has come, 0..1. The work sweeps through the hall from west to east.
-export const mend = { roof: { value: 0 }, windows: { value: 0 }, walls: { value: 0 }, floor: { value: 0 }, none: { value: 0 } };
+export const mend = { roof: { value: 0 }, windows: { value: 0 }, walls: { value: 0 }, floor: { value: 0 }, fresh: { value: 2 }, none: { value: 0 } };
 
 // Four independent noises in one texture, contrast-stretched to use the full range.
 function noiseTextures() {
@@ -63,7 +63,7 @@ function age(mat, noise, lite, p) {
       ` + s.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       vec4 n1=texture2D(noiseT,vN*.41), n2=texture2D(noiseT,vN*2.3+.3), n3=${lite ? 'n2.gbar' : 'texture2D(noiseT,vN*9.7+.7)'};
       float rd=min(vRim.z-abs(vRim.x),vRim.w-abs(vRim.y))*${f(p.zoom)}, edge=vRim.z>0.?exp(-max(rd,0.)*52.):0.;
-      if(mend>0.) fx=clamp((mend*1.2-(vW.x+24.8)/49.6)/.12+(n1.r-.5)*.7*(1.-step(1.,mend)),0.,1.)*step(max(abs(vW.x)-25.2,abs(vW.z)-17.2),0.);
+      if(mend>0.) fx=clamp((mend*1.2-(vW.x+24.8)/49.6)/.12+(n1.r-.5)*.7*(1.-step(1.,mend)),0.,1.)*step(max(abs(vW.x)-25.2,abs(vW.z)-17.2),0.); if(mend>1.5) fx=1.;
       float old=1.-fx, grime=old*smoothstep(.3,.85,n1.g*.55+n2.b*.5); vec3 dc=diffuseColor.rgb;
       dc*=mix((.8+.4*n3.r)*(.82+.36*n1.a),.94+.1*n3.r,fx); dc=mix(dc,dc*vec3(.42,.38,.33)+vec3(.012,.01,.008),grime*${f(p.grime)});
       ${p.drip ? `float dr=texture2D(noiseT,vec2(vN.x*5.,vN.y*.32)).b; dr=smoothstep(.56,.86,dr*.75+n1.r*.35)*(1.-abs(vUp)); dc=mix(dc,vec3(.13,.062,.03),dr*old*${f(p.drip)});` : ''}
@@ -130,12 +130,13 @@ export function makeMaterials(quality, holes) {
   };
   const painted = { paint: true, rust: 0.71, chips: 0.9, grime: 0.62, drip: 0.45, detail: 0.13, soak: true };
   return {
-    ores: { iron_ore: veins([112, 104, 98], [122, 72, 50], 0.6, 0.12, 0.95), copper_ore: veins([118, 112, 102], [62, 132, 106], 0.55, 0.1, 1), coal: veins([62, 60, 59], [26, 27, 31], 0.28, 0.05, 1.9), crystal: veins([98, 106, 118], [92, 168, 214], 0.2, 0.05, 0.7) },
+    ores: { iron_ore: veins([112, 104, 98], [122, 72, 50], 0.6, 0.12, 0.95), copper_ore: veins([118, 112, 102], [62, 132, 106], 0.55, 0.1, 1), coal: veins([62, 60, 59], [26, 27, 31], 0.28, 0.05, 1.9), crystal: veins([98, 106, 118], [92, 168, 214], 0.2, 0.05, 0.7), quartz: veins([118, 110, 96], [196, 180, 146], 0.45, 0.02, 1.7) },
     rock: std(stone, {}, { detail: 0.6 }), concrete: std(concrete, {}, { grime: 0.6, pool: true, detail: 0.3, mend: 'floor' }), brick: std(brick, {}, { grime: 0.75, drip: 0.3, detail: 0.45, soak: true }),
     sheet: std(sheet, { metalness: 0.5, side: THREE.DoubleSide }, { rust: 0.5, grime: 0.55, drip: 0.75, detail: 0.2, soak: true }),
     // the hall shares its look (and the compiled shaders) with the yard, but can be restored
     hallBrick: std(brick, {}, { grime: 0.75, drip: 0.3, detail: 0.45, soak: true, mend: 'walls' }), hallSheet: std(sheet, { metalness: 0.5, side: THREE.DoubleSide }, { rust: 0.5, grime: 0.55, drip: 0.75, detail: 0.2, soak: true, mend: 'walls' }),
     hallSteel: std(paint, { metalness: 0.12 }, { ...painted, mend: 'walls' }), marks: std(paint, { metalness: 0.12 }, { ...painted, mend: 'floor' }),
+    newPaint: std(paint, { metalness: 0.12 }, { ...painted, mend: 'fresh' }), newSheet: std(sheet, { metalness: 0.5, side: THREE.DoubleSide }, { rust: 0.5, grime: 0.55, drip: 0.75, detail: 0.2, soak: true, mend: 'fresh' }), newFloor: std(concrete, {}, { grime: 0.6, pool: true, detail: 0.3, mend: 'fresh' }),
     painted: std(paint, { metalness: 0.12 }, painted), arm: std(paint, { metalness: 0.12 }, { ...painted, zoom: 7, rust: 0.8, soak: false }),
     ground: std(ground, {}, { grime: 0.3, detail: 0.8, soak: true, shine: 0.86 }), glass,
   };

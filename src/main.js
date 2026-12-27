@@ -1,6 +1,6 @@
 // Game: ties simulation, world, player, story and interface together.
 import * as THREE from 'three';
-import { BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS } from './data.js';
+import { JOBS, ONEWAY, PASSIVE, BUILDINGS, BUILD_ORDER, TECHS, ITEMS, LOGS, INTRO, BOOT, OUTRO, START_STOCK, ORE_TECH, INTAKE, SINK, REPAIRS, EXTENSIONS } from './data.js';
 import { Geo, Sky, makeRain, Particles, makeBolt, lerp, clamp, smooth } from './gfx.js';
 import { Factory, DX, DZ, key, toCell, toWorld } from './factory.js';
 import { World, SPOTS, ROOF_HOLES, insideHall } from './world.js';
@@ -12,6 +12,7 @@ import { Hud } from './hud.js';
 import { Debris } from './debris.js';
 import { GOALS } from './story.js';
 import { makeMaterials, weather } from './materials.js';
+import { PLOTS } from './annex.js';
 import { Post } from './post.js';
 
 const SAVE = 'corefactory-save-v1', PREFS = 'corefactory-prefs-v1', DAY = 900; // seconds per day
@@ -57,7 +58,7 @@ class Game {
 
   reset() {
     const f = this.factory;
-    f.grid.clear(); f.list.length = 0; Object.assign(f, { stock: {}, delivered: {}, made: {}, tech: new Set(), research: null, gridOn: false, coreOn: false }); f.changed();
+    f.grid.clear(); f.list.length = 0; Object.assign(f, { stock: {}, delivered: {}, made: {}, tech: new Set(), research: null, gridOn: false, coreOn: false, charge: 0, droneT: 0, droneN: 0 }); f.ext.clear(); f.changed();
     this.flags = {}; this.found = []; this.goalIx = 0; this.hour = 2; this.storm = 1; this.flash = 0; this.nextBolt = 5; this.played = 0; this.t = this.t || 0; this.acc = 0; this.saveT = 0; this.shadowTick = 0;
     this.build = null; this.removing = false; this.tray = false; this.dir = 0; this.drag = null; this.cells = null; this.mineT = 0; this.cine = null; this.open = null; this.last = 'belt';
     const p = this.player; p.pos.set(-19, 0, -11.6); p.vel.set(0, 0, 0); p.yaw = Math.PI; p.pitch = 0; p.battery = 14;
@@ -65,20 +66,30 @@ class Game {
     if (this.hud) { this.hud.fresh.clear(); this.hud.stockEls = {}; this.hud.last = {}; this.hud.sel = null; document.getElementById('stock').replaceChildren(); this.hud.fade(0); this.hud.flash(0); this.hud.boot(''); this.hud.cine(false); }
   }
   // ---------- restoring the hall ----------
-  applyRepairs() { const done = this.flags.repair ||= {}; for (const id in REPAIRS) this.world.setRepair(id, done[id] || 0); this.factory.wiring = done.light >= 1; }
+  applyRepairs() { const done = this.flags.repair ||= {}; for (const id in JOBS) this.world.setRepair(id, done[id] || 0); this.jobsDone(); }
+  jobsDone() { const f = this.factory, r = this.flags.repair; f.wiring = r.light >= 1; f.ext.clear(); for (const id in EXTENSIONS) if (r[id] >= 1) f.ext.add(id); f.changed(); }
+  // why an extension cannot be started yet, or null
+  jobProblem(id) {
+    const j = JOBS[id], f = this.factory, r = this.flags.repair, p = this.player.pos, plot = PLOTS[id];
+    if (!f.has(j.tech)) return `Zuerst erforschen: ${TECHS[j.tech].name}`;
+    if (j.after && !(r[j.after] >= 1)) return `Zuerst fertigstellen: ${JOBS[j.after].name}`;
+    if (plot && f.list.some(e => e.x > plot[0] && e.x < plot[1] && e.z > plot[2] && e.z < plot[3])) return 'Auf dem Bauplatz nördlich der Halle steht noch etwas';
+    if (plot && p.x > plot[0] - 1 && p.x < plot[1] + 1 && p.z > plot[2] - 1 && p.z < plot[3] + 1) return 'Du stehst auf dem Bauplatz';
+    return f.canPay(j.cost) ? null : 'Material fehlt';
+  }
   startRepair(id) {
-    const f = this.factory, r = this.flags.repair; if (r[id] !== undefined || !f.canPay(REPAIRS[id].cost)) return false;
-    f.pay(REPAIRS[id].cost); r[id] = 0; this.save(); return true;
+    const f = this.factory, r = this.flags.repair; if (r[id] !== undefined || this.jobProblem(id)) return false;
+    f.pay(JOBS[id].cost); r[id] = 0; this.save(); return true;
   }
   repairs(dt) {
     const r = this.flags.repair;
     for (const id in r) if (r[id] < 1) {
-      r[id] = Math.min(1, r[id] + dt / REPAIRS[id].time); this.world.setRepair(id, r[id]);
+      r[id] = Math.min(1, r[id] + dt / JOBS[id].time); this.world.setRepair(id, r[id]);
       if (Math.random() < dt * 14) { const [x, y, z] = this.world.repairSpot(id, r[id]); for (let k = 0; k < 4; k++) this.particles.emit(k ? 1 : 2, x, y, z, this.bright); }
       if (this.inside && !this.cine && Math.random() < dt * 1.6) this.audio.play('mine');
       if (r[id] < 1) continue;
-      this.factory.wiring = r.light >= 1; const all = Object.keys(REPAIRS).every(q => r[q] >= 1);
-      if (!this.cine) { this.audio.play('goal'); this.hud.toast(`Fertig: ${REPAIRS[id].name}`); this.hud.say(all ? 'Alles repariert. Ilse würde das Werk nicht wiedererkennen. Oder doch: genau so hat sie es gekannt.' : REPAIRS[id].say); } this.save();
+      this.jobsDone(); const all = REPAIRS[id] && Object.keys(REPAIRS).every(q => r[q] >= 1);
+      if (!this.cine) { this.audio.play('goal'); this.hud.toast(`Fertig: ${JOBS[id].name}`); this.hud.say(all ? 'Alles repariert. Ilse würde das Werk nicht wiedererkennen. Oder doch: genau so hat sie es gekannt.' : JOBS[id].say); } this.save();
     }
   }
   get goal() { return GOALS[this.goalIx]; }
@@ -145,6 +156,7 @@ class Game {
       case 'tech': this.hud.sel = arg; this.hud.lab(); break;
       case 'research': if (f.startResearch(arg)) this.audio.play('build'); this.hud.lab(); break;
       case 'repair': if (this.startRepair(arg)) this.audio.play('build'); this.hud.restore(); break;
+      case 'pick': this.resume(); this.build = null; this.select(arg); break;
       case 'recipe': f.setRecipe(this.open, arg); this.hud.machine(); break;
       case 'item': f.setItem(this.open, arg); this.hud.machine(); break;
       case 'scrap': f.remove(this.open); this.audio.play('remove'); this.resume(); break;
@@ -164,7 +176,7 @@ class Game {
 
   key(code) {
     if (this.cine) { if (code === 'Space' || code === 'Escape' || code === 'Enter') this.skip = true; return; }
-    if (this.state === 'panel') { if (['Escape', 'KeyE', 'KeyT', 'KeyJ', 'KeyG'].includes(code)) { this.input.use = false; this.resume(); } return; }
+    if (this.state === 'panel') { if (['Escape', 'KeyE', 'KeyT', 'KeyJ', 'KeyG', 'KeyQ'].includes(code)) { this.input.use = false; this.resume(); } return; }
     if (this.state === 'pause') { if (code === 'Escape') this.resume(); return; }
     if (this.state !== 'play') return;
     const n = /^Digit(\d)$/.exec(code);
@@ -177,6 +189,7 @@ class Game {
       case 'KeyX': if (this.factory.coreOn) { this.build = null; this.drag = null; this.tray = false; this.removing = !this.removing; this.audio.play('ui'); } break;
       case 'KeyT': if (this.factory.coreOn) this.panel(() => this.hud.lab()); else this.hud.toast('Das Forschungspult braucht erst Strom und den Kern', true); break;
       case 'KeyG': if (this.factory.coreOn) this.panel(() => this.hud.restore()); else this.hud.toast('Erst muss der Kern wach sein, dann kannst du die Halle restaurieren', true); break;
+      case 'KeyQ': if (this.factory.coreOn) this.panel(() => this.hud.catalog()); break;
       case 'KeyJ': this.panel(() => this.hud.tapes(LOGS, this.found)); break;
       case 'KeyF': this.lampOn = !this.lampOn; this.audio.play('ui'); break;
       case 'Escape': this.pause(); break;
@@ -196,7 +209,7 @@ class Game {
   }
   aimMachine(max = 6) {
     const o = this.cam.position, d = this.cam.getWorldDirection(V(0, 0, 0));
-    for (let t = 0.4; t < max; t += 0.08) { const y = o.y + d.y * t; if (y < 0) return null; const e = this.factory.at(toCell(o.x + d.x * t), toCell(o.z + d.z * t)); if (e && y < BUILDINGS[e.type].h && (e.type !== 'mast' || Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.z) < 0.5)) return e; }
+    for (let t = 0.4; t < max; t += 0.08) { const y = o.y + d.y * t; if (y < 0) return null; const e = this.factory.at(toCell(o.x + d.x * t), toCell(o.z + d.z * t)); if (e && y < BUILDINGS[e.type].h && ((e.type !== 'mast' && (e.type !== 'wind' || y < 1)) || Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.z) < 0.5)) return e; }
     return null;
   }
   planCells() {
@@ -206,15 +219,15 @@ class Game {
       const leg = ax => { const n = ax ? di : dj, dir = ax ? (n > 0 ? 1 : 3) : (n > 0 ? 0 : 2); for (let k = 0; k < Math.abs(n) && out.length < 60; k++) { out.push({ i: x, j: z, dir }); x += DX[dir]; z += DZ[dir]; } };
       leg(first); leg(!first); out.push({ i: x, j: z, dir: out.length ? out[out.length - 1].dir : this.dir });
       const end = out[out.length - 1], back = (end.dir + 2) % 4; // turn the last belt towards a core or machine right next to it
-      const takes = d => { const a = end.i + DX[d], b = end.j + DZ[d], e = f.at(a, b); return f.core.has(key(a, b)) || (e && !(e.type === 'splitter' ? e.dir !== d : !SINK.has(e.type) && e.dir === (d + 2) % 4 && e.type !== 'cross')); };
+      const takes = d => { const a = end.i + DX[d], b = end.j + DZ[d], e = f.at(a, b); return f.core.has(key(a, b)) || (e && !(PASSIVE.has(e.type) || ONEWAY.has(e.type) ? e.dir !== d || PASSIVE.has(e.type) : !SINK.has(e.type) && e.dir === (d + 2) % 4 && e.type !== 'cross')); };
       if (out.length > 1 && !takes(end.dir)) { const d = [0, 1, 2, 3].find(q => q !== back && takes(q) && f.at(end.i + DX[q], end.j + DZ[q])?.type !== 'belt'); if (d !== undefined) end.dir = d; }
     } else {
       let dir = this.dir; // a splitter lines up with the belt it sits on or the one that leads to it
-      if (this.build === 'splitter') { const on = f.at(c.i, c.j), by = [0, 1, 2, 3].map(d => f.at(c.i - DX[d], c.j - DZ[d])).find((b, d) => b?.type === 'belt' && b.dir === d); if (on?.type === 'belt') dir = on.dir; else if (by) dir = by.dir; }
+      if (ONEWAY.has(this.build)) { const on = f.at(c.i, c.j), by = [0, 1, 2, 3].map(d => f.at(c.i - DX[d], c.j - DZ[d])).find((b, d) => b?.type === 'belt' && b.dir === d); if (on?.type === 'belt') dir = on.dir; else if (by) dir = by.dir; }
       out.push({ i: c.i, j: c.j, dir });
     }
     const pi = toCell(this.player.pos.x), pj = toCell(this.player.pos.z);
-    for (const q of out) { q.why = f.problem(this.build, q.i, q.j) || (this.build !== 'belt' && this.build !== 'splitter' && q.i === pi && q.j === pj ? 'Du stehst im Weg' : null); q.ok = !q.why; }
+    for (const q of out) { q.why = f.problem(this.build, q.i, q.j) || (this.build !== 'belt' && !ONEWAY.has(this.build) && q.i === pi && q.j === pj ? 'Du stehst im Weg' : null); q.ok = !q.why; }
     const fresh = out.filter(q => f.at(q.i, q.j)?.type !== this.build).length; if (!f.canPay(BUILDINGS[this.build].cost, fresh)) for (const q of out) { q.ok = false; q.why ||= 'Zu wenig Material'; }
     return out;
   }
@@ -233,8 +246,9 @@ class Game {
     f.pay(BUILDINGS[this.build].cost, cells.filter(c => f.at(c.i, c.j)?.type !== this.build).length);
     for (const c of cells) { f.place(this.build, c.i, c.j, c.dir); if (cells.length < 6) for (let k = 0; k < 5; k++) this.particles.emit(2, toWorld(c.i) + Math.random() * 1.6 - 0.8, 0.2, toWorld(c.j) + Math.random() * 1.6 - 0.8, this.bright); }
     this.audio.play('build'); this.player.act = 1; this.player.battery = Math.max(0, this.player.battery - 0.12 * cells.length); this.hud.bar();
-    const wrong = (b, e) => b?.type === 'belt' && e?.type === 'splitter' && b.i + DX[b.dir] === e.i && b.j + DZ[b.dir] === e.j && b.dir !== e.dir;
-    if (cells.some(c => { const e = f.at(c.i, c.j); return e && [0, 1, 2, 3].some(d => { const n = f.at(c.i + DX[d], c.j + DZ[d]); return wrong(e, n) || wrong(n, e); }); })) this.hud.toast('Der Verteiler nimmt nur auf der blauen Seite etwas an.', true);
+    const wrong = (b, e) => b?.type === 'belt' && ONEWAY.has(e?.type) && b.i + DX[b.dir] === e.i && b.j + DZ[b.dir] === e.j && b.dir !== e.dir;
+    if (cells.some(c => { const e = f.at(c.i, c.j); return e && [0, 1, 2, 3].some(d => { const n = f.at(c.i + DX[d], c.j + DZ[d]); return wrong(e, n) || wrong(n, e); }); })) this.hud.toast('Verteiler, Sortierer und Tunnel nehmen nur auf der blauen Seite etwas an.', true);
+    if (this.build === 'tunnel') { const e = f.at(cells[0].i, cells[0].j); this.hud.toast(e.role ? 'Tunnel verbunden' : 'Jetzt den zweiten Tunnel in gleicher Richtung setzen, höchstens 5 Felder dazwischen'); }
     const feeds = (b, e) => b?.type === 'belt' && e && INTAKE.has(e.type) && b.i + DX[b.dir] === e.i && b.j + DZ[b.dir] === e.j && b.dir === (e.dir + 2) % 4; // belt runs into an output chute
     for (const c of cells) { const e = f.at(c.i, c.j); if (e && (feeds(e, f.at(c.i + DX[c.dir], c.j + DZ[c.dir])) || feeds(f.at(c.i + DX[c.dir], c.j + DZ[c.dir]), e))) this.hud.toast('Hier ist der Auslass. Führ das Band zu einer blauen Öffnung.', true); }
     if (this.build === 'mast' && !f.at(cells[0].i, cells[0].j).linked) this.hud.toast('Dieser Mast ist zu weit weg vom Stromnetz (höchstens 20 m)', true);
@@ -250,7 +264,7 @@ class Game {
     if (!f.coreOn) out.push({ pos: SPOTS.core, r: 2.6, text: fl.charged ? 'Kern wecken' : null, note: f.gridOn ? 'Der Kern braucht einen Startimpuls. Dafür musst du voll geladen sein.' : 'Der Kern schläft.', use: () => { f.coreOn = true; for (const k in START_STOCK) f.add(k, START_STOCK[k]); this.audio.play('core'); } });
     if (f.coreOn && !fl.done && this.goal.title === 'Zünde den Kern') out.push({ pos: SPOTS.core, r: 2.6, text: 'Kern zünden', use: () => { this.cine = { id: 'outro', t: 0, cap: -1 }; this.state = 'cine'; this.skip = false; this.hud.show(false); this.hud.cine(true); this.audio.play('core'); this.hour = 21.5; } });
     out.push({ pos: SPOTS.lab, r: 1, text: f.coreOn ? 'Forschungspult' : null, note: 'Der Bildschirm bleibt schwarz.', use: () => this.key('KeyT') });
-    out.push({ pos: SPOTS.board, r: 0.8, text: f.coreOn ? 'Halle restaurieren' : null, note: 'Ein alter Bauplan der Halle. Ohne Kern fehlt dir das Material.', use: () => this.key('KeyG') });
+    out.push({ pos: SPOTS.board, r: 0.8, text: f.coreOn ? 'Halle restaurieren und erweitern' : null, note: 'Ein alter Bauplan der Halle. Ohne Kern fehlt dir das Material.', use: () => this.key('KeyG') });
     for (const l of W.logs) if (l.mesh.visible) out.push({ pos: l.pos, text: 'Tonband anhören', use: () => { l.mesh.visible = false; this.found.push(l.id); this.audio.play('pickup'); this.panel(() => this.hud.tape(l)); } });
     return out;
   }
@@ -261,7 +275,7 @@ class Game {
       const off = to.dot(d) > 0 ? to.clone().addScaledVector(d, -to.dot(d)).length() : 9, s = (r + 0.35 - off) / (r + 0.35) + (r < 1 ? 0.5 : 0); if (off < r + 0.35 && s > score) { score = s; best = t; }
     }
     if (best) return { kind: 'thing', t: best };
-    const e = this.aimMachine(4.5); if (e && e.type !== 'belt' && e.type !== 'splitter' && e.type !== 'cross' && e.type !== 'mast') return { kind: 'machine', e }; if (e) return null;
+    const e = this.aimMachine(4.5); if (e && e.type !== 'belt' && e.type !== 'splitter' && e.type !== 'cross' && e.type !== 'tunnel' && e.type !== 'mast') return { kind: 'machine', e }; if (e) return null;
     if (d.y < -0.08) { const t = -o.y / d.y; if (t < 4.6 && this.factory.coreOn) { const ore = this.factory.ore.get(key(toCell(o.x + d.x * t), toCell(o.z + d.z * t))); if (ore) return { kind: 'ore', ore, x: o.x + d.x * t, z: o.z + d.z * t }; } }
     return null;
   }
@@ -271,8 +285,8 @@ class Game {
     const l = this.aim, p = this.player; p.mining = !!l && l.kind === 'ore' && !this.build && !this.removing && (this.input.use || this.input.fire) && this.factory.has(ORE_TECH[l.ore]);
     if (!p.mining) { this.mineT = 0; return; }
     const y = 0.22; if (Math.random() < dt * 22) this.particles.emit(Math.random() < 0.3 ? 1 : 2, l.x, y, l.z, this.bright * 0.7, [0.75, 0.6, 0.48]); if (Math.random() < dt * 9) this.debris.emit(l.ore, l.x, y, l.z, 1, 1.6, 0.05);
-    this.mineT += dt; if (this.mineT < 0.6) return; this.mineT = 0;
-    const broke = this.world.mineRock(key(toCell(l.x), toCell(l.z))); this.factory.add(l.ore, broke ? 4 : 1); p.act = 1; p.jolt = 0.012; this.audio.play(broke ? 'crumble' : 'mine');
+    this.mineT += dt; if (this.mineT < (this.factory.tech.has('tool') ? 0.3 : 0.6)) return; this.mineT = 0;
+    const broke = this.world.mineRock(key(toCell(l.x), toCell(l.z))); this.factory.add(l.ore, (broke ? 4 : 1) * (this.factory.tech.has('tool') ? 2 : 1)); p.act = 1; p.jolt = 0.012; this.audio.play(broke ? 'crumble' : 'mine');
     this.debris.emit(l.ore, l.x, y, l.z, broke ? 14 : 4, broke ? 3 : 2.3, broke ? 0.2 : 0.11); this.debris.emit(l.ore, l.x, y, l.z, broke ? 4 : 1, 2.2, 0.17, p.pos); for (let k = 0; k < (broke ? 14 : 4); k++) this.particles.emit(2, l.x + (Math.random() - 0.5) * 0.5, y, l.z + (Math.random() - 0.5) * 0.5, this.bright * 0.7, [0.75, 0.6, 0.48]);
   }
 
@@ -292,6 +306,7 @@ class Game {
     const running = this.state === 'play' || this.state === 'panel' || this.state === 'cine';
     if (running) { this.acc = Math.min(0.2, this.acc + dt); while (this.acc >= 1 / 60) { this.acc -= 1 / 60; if (this.cine) f.step(1 / 60); else this.tick(1 / 60); } }
     f.ignited = !!this.flags.done;
+    if (running && f.ext.has('cooling') && f.list.some(e => e.type === 'generator' && e.active) && Math.random() < dt * 9) this.particles.emit(0, -14 + (Math.random() - 0.5) * 4, 18, -30 + (Math.random() - 0.5) * 4, Math.min(1, this.bright * 1.3));
     if (this.powerT !== undefined && f.gridOn) { this.powerT += dt; this.world.lit = smooth(0.4, 2.6, this.powerT); if (this.powerT > 3) this.powerT = undefined; }
     const glow = this.flags.done ? 2.6 : f.coreOn ? 0.75 + Math.min(1, (f.delivered.core_cell || 0) / 10) * 0.8 : 0; this.world.coreGlow = lerp(this.world.coreGlow, glow, Math.min(1, dt * 0.8)); this.world.screenMat.color.setScalar(f.coreOn ? 1.5 : 0);
 
