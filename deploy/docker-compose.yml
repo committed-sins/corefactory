@@ -1,4 +1,4 @@
-# CoreFactory on the server. Lives in /opt/highgroup/corefactory next to update.sh.
+# CoreFactory on the server. Lives in /opt/highgroup-at/corefactory next to update.sh.
 # COREFACTORY_TAG pins a version (e.g. for a rollback); default follows the newest release.
 name: corefactory
 
