@@ -46,6 +46,6 @@ Du hast eine Idee? [Schreib uns ein Issue](../../issues). Deutsch oder Englisch,
 
 ---
 
-© Christian J. Resch & Michael J. Stallinger.
+© Michael J. Stallinger (MjS) und Christian J. (CjR).
 
 Der Quellcode steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE): Du darfst ihn für nichtkommerzielle Zwecke nutzen, verändern und weitergeben, wenn du die Lizenz und den Copyright-Hinweis mitgibst. Kommerzielle Nutzung braucht unsere Zustimmung.
