@@ -55,7 +55,7 @@ Das Ergebnis nennt die Spielzeit je Forschung oder die Stelle, an der es hängt.
 
 ## Veröffentlichen
 
-Ein GitHub-Release `vX.Y.Z` baut das Container-Image, der Server holt es sich selbst. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md). Neue Dateien oder Ordner, die der Browser braucht, müssen auch ins `Dockerfile`.
+Ein GitHub-Release `vX.Y.Z` baut das Container-Image, der Server holt es sich selbst. Der Build trägt den Tag in `index.html` ein, der Startbildschirm zeigt ihn an. Ohne Release steht dort „Entwicklungsversion“. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md). Neue Dateien oder Ordner, die der Browser braucht, müssen auch ins `Dockerfile`.
 
 `node tools/server-test.mjs` prüft den Server mit der gemeinsamen Welt. Ausprobieren: `COREFACTORY_WORLD_KEY=nur-lokal node tools/server.mjs`, dann http://localhost:8080. Mit `tools/serve.py` gibt es keine gemeinsame Welt.
 

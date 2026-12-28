@@ -14,6 +14,9 @@ COPY tools/server.mjs ./tools/
 RUN mkdir /data && chown node:node /data
 
 ARG VERSION=dev
+# the start screen shows the release this image was built from
+RUN sed -i "s|name=\"version\" content=\"dev\"|name=\"version\" content=\"${VERSION}\"|" index.html \
+  && grep -qF "name=\"version\" content=\"${VERSION}\"" index.html
 LABEL org.opencontainers.image.title="corefactory" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/highgroup-at/corefactory"
