@@ -18,7 +18,7 @@ jobs:
           node-version: 24
       - run: node tools/server-test.mjs
       - run: docker network create highgroup
-      - run: docker build -t corefactory:test .
+      - run: docker build --build-arg VERSION=v1.2.3 -t corefactory:test .
       - name: Start and wait until healthy
         env:
           COREFACTORY_IMAGE: corefactory:test
@@ -28,6 +28,7 @@ jobs:
         run: |
           get() { docker run --rm --network highgroup curlimages/curl:latest -fsS -o /dev/null -w '%{http_code} %{content_type}\n' "http://corefactory:8080$1"; }
           get / | tee /dev/stderr | grep -q 'text/html'
+          docker run --rm --network highgroup curlimages/curl:latest -fsS http://corefactory:8080/ | grep -F '<meta name="version" content="v1.2.3">'
           get /src/main.js | tee /dev/stderr | grep -q 'javascript'
           get /vendor/three.module.min.js | tee /dev/stderr | grep -q 'javascript'
           get /manifest.webmanifest | tee /dev/stderr | grep -q 'manifest+json'

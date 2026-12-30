@@ -54,8 +54,9 @@ export class Hud {
 
   panel(id, html, cls = '') { this.panelId = id; const p = $('#panel'); p.hidden = !id; p.className = cls; if (id) { this.cache['#panel'] = html; p.innerHTML = html; } }
   menu(hasSave) {
+    const v = document.querySelector('meta[name="version"]')?.content || 'dev'; // the image build puts the release tag there
     this.panel('menu', `<div><h1>Core<br>Factory</h1><p>Du bist K-17, ein vergessener Roboter in einer vergessenen Fabrik. Heute Nacht zieht ein Gewitter auf.</p>
-      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}${this.g.shared?.on ? '<button class="btn alt" data-do="world">Gemeinsame Welt</button>' : ''}<button class="btn alt" data-do="controls">Steuerung</button><button class="btn alt" data-do="saves">Spielstand sichern</button></div>`, 'menu');
+      ${hasSave ? '<button class="btn" data-do="continue">Weiterspielen</button><button class="btn alt" data-do="ask-new">Neues Spiel</button>' : '<button class="btn" data-do="new">Spiel starten</button>'}${this.g.shared?.on ? '<button class="btn alt" data-do="world">Gemeinsame Welt</button>' : ''}<button class="btn alt" data-do="controls">Steuerung</button><button class="btn alt" data-do="saves">Spielstand sichern</button><small>${v === 'dev' ? 'Entwicklungsversion' : `Version ${v.replace(/^v/, '')}`}</small></div>`, 'menu');
   }
   askNew() { this.panel('ask', '<div class="card"><h1>Neu anfangen?</h1><p>Dein gespeichertes Werk wird dabei gelöscht.</p><button class="btn" data-do="new">Neues Spiel</button><button class="btn alt" data-do="menu">Zurück</button></div>'); }
   // The special world on the server: with its password it can be played, replaced and restarted
