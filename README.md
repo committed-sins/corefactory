@@ -46,6 +46,6 @@ Have an idea? [Open an issue](../../issues). English or German, both are fine.
 
 ---
 
-© Christian J. Resch & Michael J. Stallinger.
+© Michael J. Stallinger (MjS) and Christian J. (CjR).
 
 The source code is available under the [PolyForm Noncommercial License 1.0.0](LICENSE): you may use, change and share it for noncommercial purposes, as long as you pass on the license and the copyright notice. Commercial use needs our permission.
