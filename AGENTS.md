@@ -9,4 +9,3 @@ Player docs: [README.md](README.md) / [README.de.md](README.de.md). Structure, s
 - Never create materials or lights during play (shader recompiles stutter); use the instanced pools in `src/machines.js`.
 - The save lives in localStorage under `corefactory-save-v1`. Keep old saves loading or migrate them.
 - Commits are signed; never disable signing. Work on a branch.
-- Name branches created by AI tools `<tool>/<topic>`: the tool's own prefix, then two to four English words in kebab-case that say what the work is about, such as `save-backup`. Rename generated names such as `<tool>/project-thread-x7k2p9` before the first push.
